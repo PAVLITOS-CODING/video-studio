@@ -1,0 +1,16 @@
+{
+  "voice": "af_heart",
+  "speed": 1.04,
+  "lines": [
+    {"id": "a1", "scene": "hook", "text": "Tired of ads that cover what you're reading?"},
+    {"id": "a2", "scene": "hook", "text": "People just ignore them. Everybody loses."},
+    {"id": "a3", "scene": "reveal", "text": "Say hello to Ads in Text."},
+    {"id": "a4", "scene": "reveal", "text": "Ads that live inside the article."},
+    {"id": "a5", "scene": "demo", "text": "One word glows. Tap it, and a helpful card opens, right where you are reading."},
+    {"id": "a6", "scene": "demo", "text": "No pop-ups. No banners. Nothing covered."},
+    {"id": "a7", "scene": "how", "text": "It reads the article, finds the words that matter, and matches each one with a business that fits."},
+    {"id": "a8", "scene": "setup", "text": "For website owners, it's just one line of code."},
+    {"id": "a9", "scene": "gain", "text": "Readers stay in the story. Businesses reach people who are already interested."},
+    {"id": "a10", "scene": "close", "text": "Ads in Text. See it in action at ads in text dot com."}
+  ]
+}

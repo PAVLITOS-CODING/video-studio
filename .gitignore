@@ -1,0 +1,29 @@
+# graphify generated output (rebuild with: graphify update .)
+graphify-out/
+
+# --- dependencies / per-machine environments (recreated by scripts/setup-laptop.ps1) ---
+node_modules/
+tools/whisper-venv/
+tools/tts-venv/
+tools/models/
+tools/hardware-profile.json
+
+# --- generated / scratch ---
+temp-render/
+tests/output/
+audio-work/stems*/
+
+# --- media: sources only in git, finals are rebuilt (or kept as GitHub Releases) ---
+*.mp4
+*.mov
+*.mkv
+*.webm
+references/
+raw_footage/
+exports/
+
+# --- local backups, junctions, per-machine settings ---
+plantaki-seller-onboarding/backups/
+plantaki-seller-onboarding/remotion-src
+.claude/settings.local.json
+.git-nested-backup/

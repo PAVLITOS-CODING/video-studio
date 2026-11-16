@@ -1,0 +1,31 @@
+{
+  "voice": "af_heart",
+  "speed": 0.96,
+  "lines": [
+    {"id": "h1", "scene": "hook", "text": "You open a website to read about a holiday in Crete."},
+    {"id": "b1", "scene": "problem", "text": "Then an ad jumps in front of the text."},
+    {"id": "b2", "scene": "problem", "text": "A huge banner, about something you never asked about."},
+    {"id": "b3", "scene": "problem", "text": "And now you are hunting for the tiny X."},
+    {"id": "w1", "scene": "why", "text": "And when an ad has nothing to do with the article, people simply ignore it."},
+    {"id": "w2", "scene": "why", "text": "Everybody loses: the reader, the business, and the website."},
+    {"id": "i1", "scene": "idea", "text": "So what if an ad actually helped you?"},
+    {"id": "i2", "scene": "idea", "text": "What if it appeared exactly where you are already curious?"},
+    {"id": "r1", "scene": "reveal", "text": "That is the idea behind Ads in Text: advertising inside the article itself."},
+    {"id": "p1", "scene": "who", "text": "Three people are involved: the reader, the website owner who publishes the article, and a business that wants to be found."},
+    {"id": "d1", "scene": "demo", "text": "Here is what the reader sees: the same article, no banner, and one word that glows. Hotel."},
+    {"id": "d2", "scene": "demo", "text": "That is a keyword, a word a business might care about. Tap it, and a small card opens right there."},
+    {"id": "d3", "scene": "demo", "text": "Nothing is covered. The reader never leaves the story."},
+    {"id": "k0", "scene": "how", "text": "So how does it work? Four simple steps."},
+    {"id": "k1", "scene": "how", "text": "One: the software reads the article and understands what it is about."},
+    {"id": "k2", "scene": "how", "text": "Two: it picks out the words a business might care about. Like Crete, hotel, and ferry tickets."},
+    {"id": "k3", "scene": "how", "text": "Three: it matches each word with a business that fits."},
+    {"id": "k4", "scene": "how", "text": "Four: it shows that business's card, right on the word."},
+    {"id": "k7", "scene": "how", "text": "It works for any topic. A football story can lead to a sports shop. A car review, to car insurance."},
+    {"id": "s1", "scene": "start", "text": "Getting started is easy. The website owner adds one small line of code, usually in the footer."},
+    {"id": "s2", "scene": "start", "text": "Then, in a dashboard, they create their ads and choose the words they appear on."},
+    {"id": "s3", "scene": "start", "text": "Switch it on, and the website keeps working exactly as before. No redesign."},
+    {"id": "g1", "scene": "gain", "text": "Readers are not interrupted. Website owners get more value from articles they already have. And businesses reach people who are already interested."},
+    {"id": "c1", "scene": "close", "text": "Ads in Text. Advertising becomes part of the article."},
+    {"id": "c2", "scene": "close", "text": "See it in action at ads in text dot com."}
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "voice": "af_heart",
+  "speed": 0.96,
+  "lines": [
+    {
+      "id": "h1",
+      "scene": "hook",
+      "text": "You open a website to read an article."
+    },
+    {
+      "id": "h2",
+      "scene": "hook",
+      "text": "Something interesting. Maybe a holiday in Crete."
+    },
+    {
+      "id": "b1",
+      "scene": "banner",
+      "text": "And then, an advertisement jumps right in front of it."
+    },
+    {
+      "id": "b2",
+      "scene": "banner",
+      "text": "A huge banner, selling something you never asked about, covering the very words you came to read."
+    },
+    {
+      "id": "b3",
+      "scene": "banner",
+      "text": "So now you are hunting for the tiny X, just to get your article back."
+    },
+    {
+      "id": "w1",
+      "scene": "why",
+      "text": "Ads like this are annoying. And when an ad has nothing to do with what you are reading, most people just ignore it."
+    },
+    {
+      "id": "w2",
+      "scene": "why",
+      "text": "So the reader is frustrated. The business wasted its ad. And the website loses value too. Everybody loses."
+    },
+    {
+      "id": "i1",
+      "scene": "idea",
+      "text": "So what if an ad could actually help you?"
+    },
+    {
+      "id": "i2",
+      "scene": "idea",
+      "text": "What if it showed up exactly where you are already curious?"
+    },
+    {
+      "id": "i3",
+      "scene": "idea",
+      "text": "Not a pop-up. Not a banner. Just a small, helpful card, inside the text."
+    },
+    {
+      "id": "r1",
+      "scene": "reveal",
+      "text": "That is the idea behind Ads in Text."
+    },
+    {
+      "id": "r2",
+      "scene": "reveal",
+      "text": "It places advertising inside the text of the article itself."
+    },
+    {
+      "id": "r3",
+      "scene": "reveal",
+      "text": "It looks at what an article is about, and shows a matching ad, right on the right word."
+    },
+    {
+      "id": "p1",
+      "scene": "who",
+      "text": "Three people are involved."
+    },
+    {
+      "id": "p2",
+      "scene": "who",
+      "text": "The reader, who just wants to read. The website owner, who publishes the article. And a business, that wants to be found."
+    },
+    {
+      "id": "d1",
+      "scene": "demo",
+      "text": "Here is what the reader sees. The same article, but no banner. Just one word that glows. Hotel."
+    },
+    {
+      "id": "d1b",
+      "scene": "demo",
+      "text": "That glowing word is called a keyword. It is simply a word that a business might care about."
+    },
+    {
+      "id": "d2",
+      "scene": "demo",
+      "text": "Tap it, and a small card opens right there. A hotel in Crete. Exactly what you were already thinking about."
+    },
+    {
+      "id": "d3",
+      "scene": "demo",
+      "text": "Nothing is covered. You never leave the story."
+    },
+    {
+      "id": "k0",
+      "scene": "how",
+      "text": "So how does it work? In four simple steps."
+    },
+    {
+      "id": "k1",
+      "scene": "how",
+      "text": "Step one. The software reads the article, and figures out what it is about."
+    },
+    {
+      "id": "k2",
+      "scene": "how",
+      "text": "Step two. It picks out the words a business might care about. Like Crete, hotel, and ferry tickets."
+    },
+    {
+      "id": "k3",
+      "scene": "how",
+      "text": "Step three. It matches each word with a business that fits."
+    },
+    {
+      "id": "k4",
+      "scene": "how",
+      "text": "Step four. It shows that business's card, right on the word."
+    },
+    {
+      "id": "k5",
+      "scene": "how",
+      "text": "And all of this happens automatically, while the reader simply reads."
+    },
+    {
+      "id": "k6",
+      "scene": "how",
+      "text": "Think of it like a helpful signpost, placed exactly where you are already looking."
+    },
+    {
+      "id": "k7",
+      "scene": "how",
+      "text": "And it works for any topic. A football story can lead to a sports shop. A car review can lead to car insurance."
+    },
+    {
+      "id": "k8",
+      "scene": "how",
+      "text": "Whatever the article is about, the ad matches it."
+    },
+    {
+      "id": "s1",
+      "scene": "start",
+      "text": "Getting started is easy. The website owner adds one small line of code to their website, usually in the footer."
+    },
+    {
+      "id": "s2",
+      "scene": "start",
+      "text": "Then, in a dashboard, they create their ads, and choose which words they should appear on."
+    },
+    {
+      "id": "s3",
+      "scene": "start",
+      "text": "Switch it on, and that is it. The website keeps working exactly as before."
+    },
+    {
+      "id": "s4",
+      "scene": "start",
+      "text": "There is no redesign, and no change to how articles are published."
+    },
+    {
+      "id": "g1",
+      "scene": "gain",
+      "text": "Readers are not interrupted."
+    },
+    {
+      "id": "g2",
+      "scene": "gain",
+      "text": "Website owners get more value from the articles they already have, even older ones."
+    },
+    {
+      "id": "g3",
+      "scene": "gain",
+      "text": "And businesses are shown exactly where interest already exists."
+    },
+    {
+      "id": "g4",
+      "scene": "gain",
+      "text": "The article stays the focus, and advertising becomes useful, instead of annoying."
+    },
+    {
+      "id": "c1",
+      "scene": "close",
+      "text": "Ads in Text. Advertising becomes part of the article."
+    },
+    {
+      "id": "c2",
+      "scene": "close",
+      "text": "See it in action on a real article, at ads in text dot com."
+    }
+  ]
+}
