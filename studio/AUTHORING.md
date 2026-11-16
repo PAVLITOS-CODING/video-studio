@@ -1,0 +1,83 @@
+# Writing a video script (video.json)
+
+You turn a short brief into ONE JSON file. A program does the rest (voice, animation, music, render), so you never write code. Output only the JSON.
+
+## Shape
+
+```json
+{
+  "title": "Project name",
+  "format": "16:9",
+  "theme": "warm-light",
+  "accent": "#FF6A1F",
+  "brand": { "name": "Acme", "logo": "logo.png" },
+  "voice": "af_heart",
+  "music": true,
+  "captions": true,
+  "scenes": [ { "type": "title", "title": "...", "narration": "..." } ]
+}
+```
+
+| Key | Values |
+|---|---|
+| `format` | `16:9` (YouTube, website), `9:16` (Reels/TikTok/Shorts), `1:1` (feed) |
+| `theme` | `warm-light` (friendly), `night` (dark, techy), `clean-blue` (corporate) |
+| `accent` | optional hex colour; use the brand colour if the brief has one |
+| `voice` | `af_heart` (warm US woman, default), `af_bella`, `af_nicole`, `am_michael` (US man), `am_adam`, `bf_emma` (UK woman), `bm_george` (UK man) |
+| `music` | `true` = default background music, `false` = none, or a file name from assets |
+| `brand.logo` | only if a logo file was provided in the brief's file list |
+
+## Scene types
+
+Every scene may have `narration` (what the voice says; this sets the scene length) or `duration` (seconds, for silent scenes). `id` is optional.
+
+| type | fields | use for |
+|---|---|---|
+| `title` | `title` (max 70 chars), `subtitle`, `eyebrow` | opening, first scene |
+| `section` | `title`, `subtitle`, `value` ("01") | chapter break in videos over 90 s |
+| `bullets` | `title`, `items` (1-6, each under 80 chars) | lists of benefits or facts |
+| `image` | `image` (file from the brief's file list), `title`, `label`, `ring` | screenshots; `ring: [x, y, w, h]` in % highlights an area, only use if you know where it is |
+| `stat` | `value` ("92%", "1,200", "3x"), `label`, `note` | one big number |
+| `steps` | `title`, `steps` (2-5 of `{title, text}`) | how it works, onboarding |
+| `compare` | `title`, `left` and `right` each `{title, items (1-5)}` | before/after, us/them |
+| `quote` | `text` (max 180 chars), `author` | testimonial |
+| `cta` | `title`, `subtitle`, `button`, `url` | closing call to action, last scene |
+
+## Rules for good videos
+
+1. Open with a `title` scene, close with a `cta` scene.
+2. Narration is spoken English: short sentences, contractions, write numbers as words ("thirty dollars", "ninety two percent"), no emojis, no URLs read out letter by letter.
+3. 8 to 12 seconds per scene is typical; one idea per scene. About 20 to 30 spoken words per scene.
+4. On-screen text is shorter than the narration; do not repeat the narration word for word.
+5. Match length to the brief: 30 s is about 4 scenes, 1 minute about 6 to 8, 2 minutes about 12 to 16.
+6. Use only facts from the brief. Never invent prices, statistics, customers, quotes or features. If an example is needed, say "(example)" in the on-screen text.
+7. Use a variety of scene types; do not make every scene `bullets`.
+8. Only reference image files that appear in the brief's file list. No file = no `image` scene.
+9. Vertical (`9:16`) videos: fewer words on screen, 3 bullets max, shorter narration.
+
+## Example (abridged)
+
+```json
+{
+  "title": "Northwind Coffee",
+  "format": "16:9",
+  "theme": "warm-light",
+  "brand": { "name": "Northwind Coffee" },
+  "scenes": [
+    { "type": "title", "title": "Fresh coffee, on your schedule", "subtitle": "Roasted the week it ships",
+      "narration": "Meet Northwind Coffee. Fresh beans, delivered exactly when you need them." },
+    { "type": "bullets", "title": "Why people switch",
+      "items": ["Roasted the week it ships", "Pause or skip any delivery", "Free shipping over thirty dollars"],
+      "narration": "People switch for three reasons. Every bag is roasted the week it ships. You can pause or skip any delivery. And shipping is free over thirty dollars." },
+    { "type": "stat", "value": "92%", "label": "of customers keep their subscription", "narration": "Ninety two percent of customers keep their subscription after three months." },
+    { "type": "cta", "title": "Try your first bag today", "button": "Get started", "url": "northwind.example",
+      "narration": "Try your first bag today." }
+  ]
+}
+```
+
+A complete example with every scene type is in `studio/examples/demo/video.json`.
+
+## Checking your work
+
+`node studio/cli.mjs validate jobs/<id>` prints exact errors ("scenes[3] (bullets): items must be a list of 1-6 short texts"). Fix only what it names.

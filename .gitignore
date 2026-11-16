@@ -1,12 +1,16 @@
 # graphify generated output (rebuild with: graphify update .)
 graphify-out/
 
-# --- dependencies / per-machine environments (recreated by scripts/setup-laptop.ps1) ---
+# --- dependencies / per-machine environments (recreated by Install.bat) ---
 node_modules/
 tools/whisper-venv/
 tools/tts-venv/
 tools/models/
 tools/hardware-profile.json
+tools/.deps-hash
+
+# --- each PC's own videos (private to that PC) ---
+jobs/
 
 # --- generated / scratch ---
 temp-render/
@@ -27,3 +31,7 @@ plantaki-seller-onboarding/backups/
 plantaki-seller-onboarding/remotion-src
 .claude/settings.local.json
 .git-nested-backup/
+
+# Remotion's downloaded browser (per machine)
+.remotion/
+video-projects/remotion-studio/.remotion/

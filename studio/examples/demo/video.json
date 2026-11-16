@@ -1,0 +1,68 @@
+{
+  "title": "Northwind Coffee demo",
+  "format": "16:9",
+  "theme": "warm-light",
+  "brand": { "name": "Northwind Coffee" },
+  "voice": "af_heart",
+  "scenes": [
+    {
+      "type": "title",
+      "eyebrow": "Meet Northwind",
+      "title": "Fresh coffee, delivered on your schedule",
+      "subtitle": "A fictional example that shows every scene type",
+      "narration": "Meet Northwind Coffee. Fresh beans, delivered exactly when you need them."
+    },
+    {
+      "type": "bullets",
+      "title": "Why people switch",
+      "items": ["Roasted the week it ships", "Pause or skip any delivery", "Free shipping over thirty dollars"],
+      "narration": "People switch for three simple reasons. Every bag is roasted the week it ships. You can pause or skip any delivery. And shipping is free on orders over thirty dollars."
+    },
+    {
+      "type": "stat",
+      "value": "92%",
+      "label": "of customers keep their subscription after three months",
+      "note": "Illustrative number for this demo.",
+      "narration": "Ninety two percent of customers keep their subscription after three months."
+    },
+    {
+      "type": "steps",
+      "title": "Getting started takes a minute",
+      "steps": [
+        { "title": "Pick your roast", "text": "Light, medium or dark" },
+        { "title": "Choose a schedule", "text": "Weekly, every two weeks or monthly" },
+        { "title": "Enjoy", "text": "Your first bag arrives in three days" }
+      ],
+      "narration": "Getting started takes a minute. Pick your roast. Choose a schedule. Then enjoy your first bag in three days."
+    },
+    {
+      "type": "image",
+      "title": "Your dashboard",
+      "image": "dashboard.png",
+      "label": "Change or pause deliveries in two clicks",
+      "ring": [62, 12, 28, 14],
+      "narration": "From your dashboard you can change or pause deliveries in just two clicks."
+    },
+    {
+      "type": "compare",
+      "title": "Northwind versus the supermarket",
+      "left": { "title": "Supermarket", "items": ["Roasted months ago", "One size fits all", "You carry it home"] },
+      "right": { "title": "Northwind", "items": ["Roasted this week", "Picked for your taste", "Delivered to your door"] },
+      "narration": "Compared with the supermarket, Northwind coffee is roasted this week, picked for your taste, and delivered to your door."
+    },
+    {
+      "type": "quote",
+      "text": "I never run out of coffee anymore, and it tastes better every time.",
+      "author": "A happy customer (example)",
+      "narration": "As one happy customer put it: I never run out of coffee anymore, and it tastes better every time."
+    },
+    {
+      "type": "cta",
+      "title": "Try your first bag today",
+      "subtitle": "Free shipping on your first order",
+      "button": "Get started",
+      "url": "northwind.example",
+      "narration": "Try your first bag today. Free shipping on your first order."
+    }
+  ]
+}

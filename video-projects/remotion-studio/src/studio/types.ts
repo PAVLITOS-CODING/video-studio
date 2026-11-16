@@ -1,0 +1,85 @@
+// Props that the Studio CLI (studio/cli.mjs) computes from a job's video.json and hands to <StudioVideo>.
+// The validator + timeline builder live in studio/lib/*.mjs; keep both sides in sync.
+
+export type SceneType =
+  | "title"
+  | "section"
+  | "bullets"
+  | "image"
+  | "stat"
+  | "steps"
+  | "compare"
+  | "quote"
+  | "cta";
+
+export type CaptionChunk = { text: string; from: number; to: number }; // frames, relative to scene start
+
+export type SceneProps = {
+  id: string;
+  type: SceneType;
+  startFrame: number;
+  durationFrames: number;
+  leadFrames: number; // silence before the voice starts
+  voiceFrames: number; // length of the narration (0 = silent scene)
+  caption: CaptionChunk[];
+
+  eyebrow?: string;
+  title?: string;
+  subtitle?: string;
+  items?: string[];
+  // image
+  image?: string; // path inside the job's assets folder (served with staticFile)
+  imageW?: number;
+  imageH?: number;
+  label?: string;
+  ring?: [number, number, number, number]; // x, y, w, h in percent of the image
+  // stat
+  value?: string;
+  note?: string;
+  // steps
+  steps?: { title: string; text?: string }[];
+  // compare
+  left?: { title: string; items: string[] };
+  right?: { title: string; items: string[] };
+  // quote
+  text?: string;
+  author?: string;
+  // cta
+  button?: string;
+  url?: string;
+};
+
+export type StudioProps = {
+  width: number;
+  height: number;
+  fps: number;
+  durationInFrames: number;
+  theme: "warm-light" | "night" | "clean-blue";
+  accent?: string;
+  brand: { name?: string; logo?: string; logoW?: number; logoH?: number };
+  captions: boolean;
+  scenes: SceneProps[];
+};
+
+export const DEFAULT_PROPS: StudioProps = {
+  width: 1920,
+  height: 1080,
+  fps: 30,
+  durationInFrames: 150,
+  theme: "warm-light",
+  brand: { name: "Your Brand" },
+  captions: true,
+  scenes: [
+    {
+      id: "s1",
+      type: "title",
+      startFrame: 0,
+      durationFrames: 150,
+      leadFrames: 12,
+      voiceFrames: 90,
+      caption: [{ text: "Your video starts here.", from: 12, to: 100 }],
+      title: "Your video starts here",
+      subtitle: "Describe it in the Studio and it appears here",
+    },
+  ],
+};

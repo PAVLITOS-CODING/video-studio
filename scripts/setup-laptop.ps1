@@ -102,7 +102,7 @@ if ($needs.Count) {
 
 # ---------- 5. Project files sanity ----------
 Say 'Checking project files'
-foreach ($f in 'CLAUDE.md','MIGRATION_HANDOFF.md','video-projects\remotion-studio\package-lock.json','video-projects\hyperframes-studio\index.html','scripts\transcribe.py','requirements-whisper.txt') {
+foreach ($f in 'CLAUDE.md','docs\archive\MIGRATION_HANDOFF.md','video-projects\remotion-studio\package-lock.json','video-projects\hyperframes-studio\index.html','scripts\transcribe.py','requirements-whisper.txt') {
   if (-not (Test-Path $f)) { throw "Missing $f - the migration package was not fully extracted." }
 }
 Ok 'project files present'

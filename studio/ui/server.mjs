@@ -1,0 +1,271 @@
+// Local web app for making videos without touching code.   node studio/ui/server.mjs [--open]
+// Listens on 127.0.0.1 only. Jobs live in jobs/<id>/ (ignored by git, private to this PC).
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { doctor, JOBS_DIR, ROOT } from "../lib/env.mjs";
+import { imageSize } from "../lib/imagesize.mjs";
+import { newJobDir, readJson } from "../lib/pipeline.mjs";
+import { briefPrompt, changePrompt, writeScript } from "../lib/brain.mjs";
+
+const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
+const PORT = Number(process.env.PORT ?? 4173);
+fs.mkdirSync(JOBS_DIR, { recursive: true });
+
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".mp4": "video/mp4", ".srt": "text/plain; charset=utf-8", ".json": "application/json" };
+const VOICES = { af_heart: "Warm US woman", af_bella: "Bright US woman", af_nicole: "Calm US woman", am_michael: "Friendly US man", am_adam: "Deep US man", bf_emma: "UK woman", bm_george: "UK man" };
+
+let busy = null; // id of the job currently being worked on
+const jobFile = (id) => path.join(JOBS_DIR, id, "job.json");
+const readJob = (id) => (fs.existsSync(jobFile(id)) ? readJson(jobFile(id)) : null);
+const saveJob = (job) => fs.writeFileSync(jobFile(job.id), JSON.stringify(job, null, 1));
+function patchJob(id, p) {
+  const j = readJob(id) ?? { id };
+  Object.assign(j, p);
+  saveJob(j);
+  return j;
+}
+const validId = (id) => /^[a-z0-9-]+$/.test(id ?? "") && fs.existsSync(path.join(JOBS_DIR, id));
+
+function runCli(id, cmd) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(process.execPath, [path.join(ROOT, "studio", "cli.mjs"), cmd, path.join(JOBS_DIR, id), "--json"], { cwd: ROOT, windowsHide: true });
+    let result = null;
+    let errMsg = null;
+    let buf = "";
+    p.stdout.on("data", (d) => {
+      buf += d;
+      const lines = buf.split("\n");
+      buf = lines.pop();
+      for (const l of lines) {
+        try {
+          const e = JSON.parse(l);
+          if (e.event === "progress") patchJob(id, { progress: { stage: e.stage, pct: e.pct, msg: e.msg } });
+          else if (e.event === "done") result = e;
+          else if (e.event === "error") errMsg = e.message;
+        } catch {}
+      }
+    });
+    p.on("close", (code) => (code === 0 && result ? resolve(result) : reject(new Error(errMsg ?? `The ${cmd} step failed (exit ${code}).`))));
+  });
+}
+
+async function writeAndPreview(id, prompt, force) {
+  const dir = path.join(JOBS_DIR, id);
+  try {
+    patchJob(id, { status: "writing", error: null, progress: { stage: "script", pct: 0, msg: "Claude is writing your script" } });
+    const { json, warnings } = await writeScript(prompt, { jobDir: dir, force, onStatus: (m) => patchJob(id, { progress: { stage: "script", pct: 0.5, msg: m } }) });
+    fs.writeFileSync(path.join(dir, "video.json"), JSON.stringify(json, null, 2));
+    patchJob(id, { title: json.title, status: "previewing", warnings, progress: { stage: "preview", pct: 0, msg: "Drawing the scenes" } });
+    const r = await runCli(id, "preview");
+    patchJob(id, { status: "review", previews: r.scenes.map((s) => ({ id: s.id, type: s.type })), seconds: r.seconds, progress: null, previewAt: Date.now() });
+  } catch (e) {
+    patchJob(id, { status: "error", error: e.message, progress: null });
+  } finally {
+    busy = null;
+  }
+}
+
+async function buildJob(id) {
+  try {
+    patchJob(id, { status: "building", error: null, progress: { stage: "voice", pct: 0, msg: "Starting" } });
+    const r = await runCli(id, "build");
+    const j = readJob(id);
+    const outputs = [...(j.outputs ?? []), { video: path.basename(r.video), srt: path.basename(r.srt), thumbnail: path.basename(r.thumbnail), seconds: r.seconds, at: Date.now() }];
+    patchJob(id, { status: "done", outputs, progress: null });
+  } catch (e) {
+    patchJob(id, { status: "error", error: e.message, progress: null });
+  } finally {
+    busy = null;
+  }
+}
+
+// ------------------------------------------------------------------ http helpers
+const send = (res, code, body, type = "application/json") => {
+  res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
+  res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+};
+const readBody = (req) =>
+  new Promise((resolve, reject) => {
+    const chunks = [];
+    let n = 0;
+    req.on("data", (c) => {
+      n += c.length;
+      if (n > 250 * 1024 * 1024) return reject(new Error("Upload too large"));
+      chunks.push(c);
+    });
+    req.on("end", () => {
+      try {
+        resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {});
+      } catch (e) {
+        reject(e);
+      }
+    });
+  });
+
+function serveFile(req, res, file) {
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: "not found" });
+  const size = fs.statSync(file).size;
+  const type = MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream";
+  const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range ?? "");
+  if (range) {
+    const start = range[1] ? Number(range[1]) : 0;
+    const end = range[2] ? Number(range[2]) : size - 1;
+    res.writeHead(206, { "Content-Type": type, "Content-Range": `bytes ${start}-${end}/${size}`, "Accept-Ranges": "bytes", "Content-Length": end - start + 1 });
+    return fs.createReadStream(file, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { "Content-Type": type, "Content-Length": size, "Accept-Ranges": "bytes", "Cache-Control": "no-store" });
+  fs.createReadStream(file).pipe(res);
+}
+
+function safeAssetName(name, used) {
+  let base = path.basename(name).toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
+  if (!/\.(png|jpe?g|webp|mp3|wav|m4a)$/.test(base)) base += ".png";
+  let out = base;
+  for (let i = 2; used.has(out); i++) out = base.replace(/(\.[a-z0-9]+)$/, `-${i}$1`);
+  used.add(out);
+  return out;
+}
+
+function listJobs() {
+  return fs
+    .readdirSync(JOBS_DIR)
+    .filter((d) => fs.existsSync(jobFile(d)))
+    .map((d) => readJob(d))
+    .filter(Boolean)
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+    .map((j) => ({ id: j.id, title: j.title ?? j.brief?.about?.slice(0, 50) ?? j.id, status: j.status, createdAt: j.createdAt, thumb: j.outputs?.length ? j.outputs[j.outputs.length - 1].thumbnail : null }));
+}
+
+// ------------------------------------------------------------------ routes
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, "http://localhost");
+    const p = decodeURIComponent(url.pathname);
+
+    if (req.method === "GET" && p === "/api/status") return send(res, 200, { checks: doctor(), busy, voices: VOICES, jobs: listJobs() });
+
+    if (req.method === "POST" && p === "/api/jobs") {
+      if (busy) return send(res, 409, { error: "Another video is being made right now. Please wait until it finishes." });
+      const b = await readBody(req);
+      if (!b.about || String(b.about).trim().length < 8) return send(res, 400, { error: "Please describe what the video is about." });
+      const { id, dir } = newJobDir(JOBS_DIR, b.about.split(/\s+/).slice(0, 4).join(" "));
+      busy = id;
+      const used = new Set();
+      const files = [];
+      for (const f of b.files ?? []) {
+        const name = safeAssetName(f.name, used);
+        fs.writeFileSync(path.join(dir, "assets", name), Buffer.from(f.data, "base64"));
+        const s = imageSize(path.join(dir, "assets", name));
+        files.push({ name, role: f.role === "logo" ? "logo (brand logo)" : "screenshot / picture the person provided", isLogo: f.role === "logo", ...(s ? { w: s.w, h: s.h } : {}) });
+      }
+      const logo = files.find((f) => f.isLogo);
+      const brief = {
+        about: String(b.about).trim(),
+        audience: b.audience ?? "",
+        goal: b.goal ?? "",
+        kind: b.kind ?? "explainer",
+        length: Number(b.length) || 60,
+        format: ["16:9", "9:16", "1:1"].includes(b.format) ? b.format : "16:9",
+        theme: ["warm-light", "night", "clean-blue"].includes(b.theme) ? b.theme : "warm-light",
+        voice: VOICES[b.voice] ? b.voice : "af_heart",
+        brandName: b.brandName ?? "",
+        accent: /^#[0-9a-fA-F]{6}$/.test(b.accent ?? "") ? b.accent : "",
+        notes: b.notes ?? "",
+      };
+      saveJob({ id, status: "writing", createdAt: Date.now(), brief, files, title: brief.about.slice(0, 50) });
+      const force = {
+        top: { format: brief.format, theme: brief.theme, voice: brief.voice, captions: true, music: true, ...(brief.accent ? { accent: brief.accent } : {}) },
+        brand: { ...(brief.brandName ? { name: brief.brandName } : {}), ...(logo ? { logo: logo.name } : {}) },
+      };
+      writeAndPreview(id, briefPrompt(brief, files), force);
+      return send(res, 200, { id });
+    }
+
+    const m = p.match(/^\/api\/jobs\/([a-z0-9-]+)(?:\/(\w+))?$/);
+    if (m) {
+      const [, id, action] = m;
+      if (!validId(id)) return send(res, 404, { error: "Unknown video." });
+      const dir = path.join(JOBS_DIR, id);
+
+      if (req.method === "GET" && !action) {
+        const job = readJob(id);
+        const vfile = path.join(dir, "video.json");
+        return send(res, 200, { ...job, script: fs.existsSync(vfile) ? readJson(vfile) : null });
+      }
+      if (req.method === "POST" && action === "revise") {
+        if (busy) return send(res, 409, { error: "Another video is being made right now." });
+        const b = await readBody(req);
+        if (!b.change || !String(b.change).trim()) return send(res, 400, { error: "Tell me what to change." });
+        const job = readJob(id);
+        busy = id;
+        const logo = (job.files ?? []).find((f) => f.isLogo);
+        writeAndPreview(id, changePrompt(readJson(path.join(dir, "video.json")), String(b.change).trim(), job.files ?? []), {
+          top: { format: job.brief.format, theme: job.brief.theme, voice: job.brief.voice, ...(job.brief.accent ? { accent: job.brief.accent } : {}) },
+          brand: { ...(job.brief.brandName ? { name: job.brief.brandName } : {}), ...(logo ? { logo: logo.name } : {}) },
+        });
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "POST" && action === "scene") {
+        const b = await readBody(req);
+        const file = path.join(dir, "video.json");
+        const v = readJson(file);
+        const sc = v.scenes.find((s, i) => (s.id ?? `s${i + 1}`) === b.sceneId);
+        if (!sc) return send(res, 404, { error: "Unknown scene." });
+        sc.narration = String(b.narration ?? "").trim();
+        if (!sc.narration) delete sc.narration;
+        fs.writeFileSync(file, JSON.stringify(v, null, 2));
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "POST" && action === "build") {
+        if (busy) return send(res, 409, { error: "Another video is being made right now." });
+        busy = id;
+        buildJob(id);
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "POST" && action === "open") {
+        const out = path.join(dir, "output");
+        fs.mkdirSync(out, { recursive: true });
+        if (process.platform === "win32") spawn("explorer.exe", [out], { detached: true, stdio: "ignore" }).unref();
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "POST" && action === "delete") {
+        if (busy === id) return send(res, 409, { error: "This video is being made right now." });
+        fs.rmSync(dir, { recursive: true, force: true });
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    // job files: /files/<id>/<relative path>
+    const f = p.match(/^\/files\/([a-z0-9-]+)\/(.+)$/);
+    if (req.method === "GET" && f && validId(f[1])) {
+      const base = path.join(JOBS_DIR, f[1]);
+      const file = path.resolve(base, f[2]);
+      const rel = path.relative(base, file);
+      const first = rel.split(path.sep)[0];
+      if (rel.startsWith("..") || path.isAbsolute(rel) || !["output", "assets"].includes(first) && !rel.startsWith(path.join("work", "preview"))) return send(res, 403, { error: "forbidden" });
+      return serveFile(req, res, file);
+    }
+
+    if (req.method === "GET") {
+      const name = p === "/" ? "index.html" : p.slice(1);
+      const file = path.resolve(PUBLIC, name);
+      if (file.startsWith(PUBLIC)) return serveFile(req, res, file);
+    }
+    send(res, 404, { error: "not found" });
+  } catch (e) {
+    send(res, 500, { error: e.message });
+  }
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+  const url = `http://localhost:${PORT}`;
+  console.log(`Video Studio is running at ${url}  (close this window to stop it)`);
+  if (process.argv.includes("--open") && process.platform === "win32") spawn("cmd", ["/c", "start", "", url], { detached: true, stdio: "ignore" }).unref();
+});
+server.on("error", (e) => {
+  console.error(e.code === "EADDRINUSE" ? `Port ${PORT} is already in use. Video Studio may already be open at http://localhost:${PORT}` : e.message);
+  process.exit(1);
+});

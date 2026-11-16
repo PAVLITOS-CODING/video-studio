@@ -1,36 +1,51 @@
 # Video Studio
 
-Local, Claude-Code-driven video studio (Remotion, FFmpeg, Whisper, Kokoro TTS, HyperFrames).
-Projects: AdsInTxt explainer (`video-projects/remotion-studio/src/explainer*`) and the Plantaki seller onboarding video (`plantaki-seller-onboarding/`).
+Make a finished video (script, voice, animation, music, captions) by describing it in plain words. Runs on your own PC; the only AI is your own Claude account.
 
-## Start on a new Windows device
-
-Clone to a **short path** (Windows 260-character limit breaks Remotion's bundled Chrome in deep folders):
-
-```powershell
-git clone https://github.com/PAVLITOS-CODING/video-studio.git C:\Projects\video-studio
-cd C:\Projects\video-studio
-powershell -ExecutionPolicy Bypass -File .\scripts\setup-laptop.ps1
+```
+You describe the video  ->  Claude writes the script (video.json)  ->  the studio makes it  ->  .mp4 + subtitles
 ```
 
-The setup script installs what is missing (Node, Python, FFmpeg via winget), runs `npm ci`, recreates the Whisper venv for that machine's GPU, recreates the Plantaki junction (`scripts/link-projects.ps1`) and runs the health check. Then open Claude Code in the folder; `CLAUDE.md` is read automatically.
+## For the person making videos
 
-## What is and is not in git
+1. Double-click **Video Studio** on the Desktop (or `Start Studio.bat`). A page opens in your browser.
+2. Click **Make a new video**, answer the questions (what it is about, kind, length, look, your logo and screenshots).
+3. Check the storyboard. Fix any narration words directly, or type what you want changed. 
+4. Click **Make the video** (1 to 3 minutes). Download it.
 
-| In git | Not in git (rebuilt or local) |
+Your videos are saved on this PC in the `jobs` folder. Nothing is uploaded anywhere except your request to Claude.
+
+## Setting up a new Windows PC (once)
+
+You need a Claude account (Pro is enough) and a GitHub account that has access to this repo.
+
+```powershell
+winget install --id Git.Git -e
+git clone https://github.com/PAVLITOS-CODING/video-studio.git C:\Studio
+```
+
+Then double-click `C:\Studio\Install.bat`. It installs Node.js, Python, FFmpeg and Claude Code, downloads the voice model (~340 MB), creates the Desktop shortcut, and asks you to sign in to Claude. No graphics card is needed. Use a short folder like `C:\Studio` (Windows has a path-length limit).
+
+Every time `Start Studio.bat` runs it fetches the latest improvements (`git pull`) automatically, so all PCs get new looks and scene types without any work.
+
+## How it keeps Claude usage low
+
+Claude only writes a ~3,000-token JSON script from `studio/AUTHORING.md` (one short guide), in an empty folder, so it does not load this repo's notes. A validator returns exact errors if the script is wrong. Voice, animation, mixing and rendering are normal code that costs no tokens. Re-making a video re-speaks only the lines you changed.
+
+## For developers (and for Claude Code in this folder)
+
+| Path | What |
 |---|---|
-| Remotion source, scripts, docs, skills | `node_modules/`, `tools/*-venv`, `tools/hardware-profile.json` |
-| Brand assets, captures, narration wavs, music | Final and intermediate videos (`*.mp4`, `exports/`, `temp-render/`) |
-| Word timings, final audio mixes | `references/`, `raw_footage/`, `audio-work/stems*/` |
+| `studio/AUTHORING.md` | The script format and writing rules (given to Claude) |
+| `studio/cli.mjs` | `doctor`, `validate`, `preview`, `build` |
+| `studio/lib/` | validator, timeline, pipeline, Claude call |
+| `studio/ui/` | the local web app (`node studio/ui/server.mjs --open`) |
+| `studio/py/` | Kokoro voice (runs in `tools/tts-venv`) |
+| `video-projects/remotion-studio/src/studio/` | the animated scene components |
+| `studio/examples/demo/video.json` | a script that uses every scene type |
 
-Final MP4s are not versioned. Rebuild them (Plantaki: `plantaki-seller-onboarding/scripts/rebuild.ps1`; AdsInTxt: `SESSION_HANDOFF.md` §6) or attach them to a GitHub Release.
+Try it without the UI: copy `studio/examples/demo` to `jobs/demo`, then `node studio/cli.mjs build jobs/demo`.
 
-## Daily flow across devices
+Not in git: `jobs/`, all videos, `node_modules`, `tools/*-venv`, `tools/models`. Finished videos are rebuilt from scripts or attached to GitHub Releases.
 
-```powershell
-git pull        # before you start
-# ... work ...
-git add -A; git commit -m "what changed"; git push
-```
-
-Never overwrite an approved export; new versions get new names (`-v5`).
+The older AdsInTxt and Plantaki projects still live here (`video-projects/remotion-studio/src/explainer*`, `plantaki-seller-onboarding/`); their notes are in `docs/archive/`. `scripts/setup-laptop.ps1` is the old full developer setup (Whisper etc.); regular PCs only need `Install.bat`.
