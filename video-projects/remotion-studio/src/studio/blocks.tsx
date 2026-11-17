@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame, Easing } from "remotion";
+import { AbsoluteFill, Easing, Freeze, Img, interpolate, OffthreadVideo, staticFile, useCurrentFrame } from "remotion";
 import type { SceneProps, StudioProps } from "./types";
 import type { Theme } from "./theme";
 import { pad, revealAt, Rise, useLayout, useSpring } from "./ui";
@@ -7,9 +7,9 @@ import { pad, revealAt, Rise, useLayout, useSpring } from "./ui";
 export type BlockProps = { s: SceneProps; t: Theme; accent: string; brand: StudioProps["brand"] };
 
 const Word: React.FC<{ delay: number; children: React.ReactNode }> = ({ delay, children }) => {
-  const p = useSpring(delay, 22);
+  const p = useSpring(delay, 30);
   return (
-    <span style={{ display: "inline-block", opacity: p, transform: `translateY(${(1 - p) * 40}px)`, marginRight: "0.28em" }}>
+    <span style={{ display: "inline-block", opacity: p, transform: `translateY(${(1 - p) * 40}px)`, filter: p < 0.999 ? `blur(${(1 - p) * 10}px)` : undefined, marginRight: "0.28em" }}>
       {children}
     </span>
   );
@@ -230,6 +230,38 @@ export const ImageBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
   );
 };
 
+// ---------------------------------------------------------------- animate (a photo whose lettering comes alive)
+export const AnimateBlock: React.FC<BlockProps> = ({ s, t }) => {
+  const { u } = useLayout();
+  const frame = useCurrentFrame();
+  // while the scene dissolves into the next one it lasts a little longer than the clip: hold the clip's last frame
+  const clipFrame = Math.min(frame, Math.max(0, s.durationFrames - 2));
+  const media = (style: React.CSSProperties) =>
+    s.clip ? (
+      <Freeze frame={clipFrame}>
+        <OffthreadVideo src={staticFile(s.clip)} muted style={style} />
+      </Freeze>
+    ) : s.poster ? (
+      <Img src={staticFile(s.poster)} style={style} />
+    ) : null;
+  if (!s.clip && !s.poster) {
+    return (
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", color: t.muted, fontSize: 36 * u, fontWeight: 600 }}>
+        Animation goes here
+      </AbsoluteFill>
+    );
+  }
+  return (
+    <AbsoluteFill style={{ background: "#000" }}>
+      {/* the clip, blurred and enlarged, fills the sides when its shape differs from the video's */}
+      <AbsoluteFill style={{ overflow: "hidden" }}>
+        {media({ width: "100%", height: "100%", objectFit: "cover", filter: `blur(${40 * u}px) brightness(0.6)`, transform: "scale(1.15)" })}
+      </AbsoluteFill>
+      <AbsoluteFill>{media({ width: "100%", height: "100%", objectFit: "contain" })}</AbsoluteFill>
+    </AbsoluteFill>
+  );
+};
+
 // ---------------------------------------------------------------- stat
 const parseStat = (v: string) => {
   const m = v.match(/^([^\d-]*)(-?[\d.,]+)(.*)$/);
@@ -434,6 +466,7 @@ export const BLOCKS: Record<SceneProps["type"], React.FC<BlockProps>> = {
   section: SectionBlock,
   bullets: BulletsBlock,
   image: ImageBlock,
+  animate: AnimateBlock,
   stat: StatBlock,
   steps: StepsBlock,
   compare: CompareBlock,

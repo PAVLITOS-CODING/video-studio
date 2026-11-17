@@ -10,11 +10,12 @@ import { validateVideo } from "./validate.mjs";
 const GUIDE = fs.readFileSync(path.join(ROOT, "studio", "AUTHORING.md"), "utf8");
 const INSTRUCTION = "Follow the instructions on stdin exactly. Reply with ONLY the JSON object for video.json: no explanation, no code fence, and do not use any tools.";
 
-export function callClaude(prompt, { timeoutMs = 240000 } = {}) {
+/** `instruction` is the short command line text, `args` extra flags (e.g. ["--allowedTools", "Read"] to let Claude look at an image), `cwd` where it runs. */
+export function callClaude(prompt, { timeoutMs = 240000, instruction = INSTRUCTION, args = [], cwd } = {}) {
   return new Promise((resolve, reject) => {
     // On Windows `claude` is a .cmd shim, so it needs a shell; the instruction is quoted because the shell splits on spaces.
     const win = process.platform === "win32";
-    const p = spawn("claude", ["-p", win ? `"${INSTRUCTION}"` : INSTRUCTION], { cwd: tmpBrainDir(), shell: win, windowsHide: true });
+    const p = spawn("claude", ["-p", win ? `"${instruction}"` : instruction, ...args], { cwd: cwd ?? tmpBrainDir(), shell: win, windowsHide: true });
     p.stdin.on("error", () => {});
     let out = "";
     let err = "";

@@ -6,6 +6,7 @@ export type SceneType =
   | "section"
   | "bullets"
   | "image"
+  | "animate"
   | "stat"
   | "steps"
   | "compare"
@@ -33,6 +34,11 @@ export type SceneProps = {
   imageH?: number;
   label?: string;
   ring?: [number, number, number, number]; // x, y, w, h in percent of the image
+  // animate: a clip (or, in the storyboard preview, one still) made by studio/lib/animate.mjs
+  clip?: string; // path inside the job's assets folder
+  poster?: string;
+  effect?: string;
+  direction?: string;
   // stat
   value?: string;
   note?: string;

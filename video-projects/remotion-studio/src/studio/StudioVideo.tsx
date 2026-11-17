@@ -1,9 +1,9 @@
 import React from "react";
-import { AbsoluteFill, interpolate, Sequence, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Easing, interpolate, Sequence, useCurrentFrame } from "remotion";
 import { BLOCKS, BrandMark } from "./blocks";
 import { FONT, THEMES, type Theme } from "./theme";
 import type { SceneProps, StudioProps } from "./types";
-import { useLayout } from "./ui";
+import { SCENE_OVERLAP, useLayout } from "./ui";
 
 const Background: React.FC<{ t: Theme; accent: string }> = ({ t, accent }) => {
   const f = useCurrentFrame();
@@ -34,12 +34,13 @@ const Captions: React.FC<{ s: SceneProps; t: Theme }> = ({ s, t }) => {
   const { u, portrait } = useLayout();
   const c = s.caption.find((x) => f >= x.from && f < x.to);
   if (!c) return null;
-  const a = interpolate(f, [c.from, c.from + 5, c.to - 4, c.to], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const a = interpolate(f, [c.from, c.from + 9, c.to - 8, c.to], [0, 1, 1, 0], { easing: Easing.inOut(Easing.cubic), extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   return (
     <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: (portrait ? 190 : 62) * u }}>
       <div
         style={{
           opacity: a,
+          transform: `translateY(${(1 - a) * 10 * u}px)`,
           maxWidth: portrait ? "88%" : "76%",
           background: "rgba(10,6,24,0.74)",
           color: "#fff",
@@ -57,21 +58,34 @@ const Captions: React.FC<{ s: SceneProps; t: Theme }> = ({ s, t }) => {
   );
 };
 
-const SceneWrap: React.FC<{ s: SceneProps; props: StudioProps; t: Theme; accent: string }> = ({ s, props, t, accent }) => {
+/**
+ * One scene. It dissolves in and out (the next scene starts while this one is still fading, see SCENE_OVERLAP),
+ * moves a little while it comes and goes, and drifts very slowly while it is on screen, so nothing is ever frozen
+ * or cut abruptly.
+ */
+const SceneWrap: React.FC<{ s: SceneProps; props: StudioProps; t: Theme; accent: string; last: boolean }> = ({ s, props, t, accent, last }) => {
   const f = useCurrentFrame();
   const { u } = useLayout();
   const Block = BLOCKS[s.type] ?? BLOCKS.bullets;
-  const out = interpolate(f, [s.durationFrames - 9, s.durationFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const inn = interpolate(f, [0, 6], [0, 1], { extrapolateRight: "clamp" });
-  const showMark = s.type !== "title" && s.type !== "cta";
+  const dur = s.durationFrames;
+  const inn = interpolate(f, [0, 20], [0, 1], { easing: Easing.out(Easing.cubic), extrapolateRight: "clamp" });
+  const out = last
+    ? interpolate(f, [dur - 14, dur], [1, 0], { easing: Easing.inOut(Easing.cubic), extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+    : interpolate(f, [dur - 4, dur + SCENE_OVERLAP - 2], [1, 0], { easing: Easing.in(Easing.cubic), extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const showMark = s.type !== "title" && s.type !== "cta" && s.type !== "animate";
+  const drift = s.type === "animate" ? 0 : interpolate(f, [0, dur + SCENE_OVERLAP], [0, 1], { easing: Easing.inOut(Easing.sin), extrapolateRight: "clamp" });
+  const ty = (1 - inn) * 22 * u - (1 - out) * 16 * u;
+  const scale = 1 + drift * 0.022 - (1 - out) * 0.015;
   return (
-    <AbsoluteFill style={{ opacity: Math.min(out, inn) }}>
-      <Block s={s} t={t} accent={accent} brand={props.brand} />
-      {showMark ? (
-        <div style={{ position: "absolute", top: 54 * u, left: 64 * u }}>
-          <BrandMark brand={props.brand} t={t} />
-        </div>
-      ) : null}
+    <AbsoluteFill style={{ opacity: inn * out }}>
+      <AbsoluteFill style={{ transform: `translateY(${ty}px) scale(${scale})`, transformOrigin: "50% 45%" }}>
+        <Block s={s} t={t} accent={accent} brand={props.brand} />
+        {showMark ? (
+          <div style={{ position: "absolute", top: 54 * u, left: 64 * u }}>
+            <BrandMark brand={props.brand} t={t} />
+          </div>
+        ) : null}
+      </AbsoluteFill>
       {props.captions && s.caption.length ? <Captions s={s} t={t} /> : null}
     </AbsoluteFill>
   );
@@ -84,11 +98,14 @@ export const StudioVideo: React.FC<StudioProps> = (props) => {
   return (
     <AbsoluteFill style={{ fontFamily: FONT }}>
       <Background t={t} accent={accent} />
-      {props.scenes.map((s) => (
-        <Sequence key={s.id} from={s.startFrame} durationInFrames={s.durationFrames} layout="none">
-          <SceneWrap s={s} props={props} t={t} accent={accent} />
-        </Sequence>
-      ))}
+      {props.scenes.map((s, i) => {
+        const last = i === props.scenes.length - 1;
+        return (
+          <Sequence key={s.id} from={s.startFrame} durationInFrames={s.durationFrames + (last ? 0 : SCENE_OVERLAP)} layout="none">
+            <SceneWrap s={s} props={props} t={t} accent={accent} last={last} />
+          </Sequence>
+        );
+      })}
       <div style={{ position: "absolute", left: 0, bottom: 0, height: 6, width: `${(f / props.durationInFrames) * 100}%`, background: accent, opacity: 0.85 }} />
     </AbsoluteFill>
   );

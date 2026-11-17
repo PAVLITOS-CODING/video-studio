@@ -66,7 +66,9 @@ export function buildProps(video, voiceSeconds, { jobDir } = {}) {
     const lead = s.type === "title" ? 20 : 12;
     const tail = last ? 48 : 24;
     const voiceFrames = Math.round(voice * FPS);
-    const durationFrames = voice > 0 ? Math.max(75, lead + voiceFrames + tail) : Math.round((s.duration ?? 3.5) * FPS);
+    let durationFrames = voice > 0 ? Math.max(75, lead + voiceFrames + tail) : Math.round((s.duration ?? 3.5) * FPS);
+    // an animation needs time to play: at least its own duration (default 10 s), even if the narration is shorter
+    if (s.type === "animate") durationFrames = Math.max(durationFrames, Math.round((s.duration ?? 10) * FPS));
     const { narration, duration, ...rest } = s;
     const sc = {
       ...rest,

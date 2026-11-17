@@ -13,6 +13,8 @@ tools/.deps-hash
 jobs/
 
 # --- generated / scratch ---
+__pycache__/
+*.pyc
 temp-render/
 tests/output/
 audio-work/stems*/

@@ -52,5 +52,7 @@ export function doctor() {
   add("remotion", "Video engine (Remotion)", fs.existsSync(path.join(REMOTION_DIR, "node_modules", "remotion")), "Run Install.bat again.");
   add("tts", "Voice engine (Kokoro)", fs.existsSync(TTS_PY) && kokoroModelsPresent(), "Run Install.bat again.");
   add("claude", "Claude Code (writes the script)", which("claude"), "Run Install.bat again, then sign in to Claude when asked.");
+  const cv = fs.existsSync(TTS_PY) && spawnSync(TTS_PY, ["-I", "-c", "import cv2, numpy"], { windowsHide: true }).status === 0;
+  add("animate", "Letter animations (OpenCV)", cv, "Run Install.bat again (it installs the animation tools).");
   return checks;
 }

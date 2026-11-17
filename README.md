@@ -13,6 +13,8 @@ You describe the video  ->  Claude writes the script (video.json)  ->  the studi
 3. Check the storyboard. Fix any narration words directly, or type what you want changed. 
 4. Click **Make the video** (1 to 3 minutes). Download it.
 
+**Photo of a sign or logo?** Upload it and say what you want ("make the letters of the logo come alive"). The letters are cut out of your photo and animated (cartoon characters with eyes, arms and legs, or just bouncing letters), then the real photo returns. It runs on the CPU, no graphics card needed (about 3 to 5 minutes for 10 seconds).
+
 Your videos are saved on this PC in the `jobs` folder. Nothing is uploaded anywhere except your request to Claude.
 
 ## Setting up a new Windows PC (once)
@@ -26,7 +28,11 @@ git clone https://github.com/PAVLITOS-CODING/video-studio.git C:\Studio
 
 Then double-click `C:\Studio\Install.bat`. It installs Node.js, Python, FFmpeg and Claude Code, downloads the voice model (~340 MB), creates the Desktop shortcut, and asks you to sign in to Claude. No graphics card is needed. Use a short folder like `C:\Studio` (Windows has a path-length limit).
 
-Every time `Start Studio.bat` runs it fetches the latest improvements (`git pull`) automatically, so all PCs get new looks and scene types without any work.
+Every time `Start Studio.bat` runs it fetches the latest improvements (`git pull`) automatically and installs any new tools they need, so all PCs get new looks and scene types without any work. Run `node studio/cli.mjs doctor` to see what a PC is missing.
+
+## How the motion stays smooth
+
+All text and cards use one motion curve (a gentle spring with no bounce) and glide in while sharpening. Scenes dissolve into each other (the next one starts while the previous fades) and drift very slowly while they are on screen, so nothing is frozen or cut abruptly. Letter animations are rendered with motion blur. Output is 30 frames per second.
 
 ## How it keeps Claude usage low
 
@@ -37,10 +43,10 @@ Claude only writes a ~3,000-token JSON script from `studio/AUTHORING.md` (one sh
 | Path | What |
 |---|---|
 | `studio/AUTHORING.md` | The script format and writing rules (given to Claude) |
-| `studio/cli.mjs` | `doctor`, `validate`, `preview`, `build` |
-| `studio/lib/` | validator, timeline, pipeline, Claude call |
+| `studio/cli.mjs` | `doctor`, `validate`, `preview`, `build`, `animate <photo> "what the letters do"` |
+| `studio/lib/` | validator, timeline, pipeline, Claude call, `animate.mjs` (letter animations) |
 | `studio/ui/` | the local web app (`node studio/ui/server.mjs --open`) |
-| `studio/py/` | Kokoro voice (runs in `tools/tts-venv`) |
+| `studio/py/` | Kokoro voice, and the letter animation engine (`sign_cut.py`, `letters_alive.py`, `letter_characters.py`: OpenCV, all in `tools/tts-venv`) |
 | `video-projects/remotion-studio/src/studio/` | the animated scene components |
 | `studio/examples/demo/video.json` | a script that uses every scene type |
 

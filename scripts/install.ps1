@@ -61,7 +61,7 @@ Say 'Step 4 of 6: voice engine'
 $venv = Join-Path $Root 'tools\tts-venv'
 $venvPy = Join-Path $venv 'Scripts\python.exe'
 if (-not (Test-Path $venvPy)) { & $py -m venv $venv; if ($LASTEXITCODE) { Fail 'Could not create the Python environment.' } }
-& $venvPy -c "import kokoro_onnx, soundfile, numpy" 2>$null
+& $venvPy -c "import kokoro_onnx, soundfile, numpy, cv2" 2>$null
 if ($LASTEXITCODE -ne 0) {
   & $venvPy -m pip install --quiet --disable-pip-version-check -r "$Root\requirements-tts.txt"
   if ($LASTEXITCODE) { Fail 'Voice packages failed to install. Check your internet connection and run Install.bat again.' }

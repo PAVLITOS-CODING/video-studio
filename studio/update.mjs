@@ -36,5 +36,10 @@ if (before && before !== now) {
     sh(TTS_PY, ["-m", "pip", "install", "--quiet", "-r", "requirements-tts.txt"]);
   }
 }
+// A PC installed before letter animations existed may have no stamp to compare: check the tools directly.
+if (fs.existsSync(TTS_PY) && spawnSync(TTS_PY, ["-I", "-c", "import cv2, numpy"], { windowsHide: true }).status !== 0) {
+  console.log("Installing the animation tools...");
+  sh(TTS_PY, ["-m", "pip", "install", "--quiet", "-r", "requirements-tts.txt"]);
+}
 fs.mkdirSync(path.dirname(stampFile), { recursive: true });
 fs.writeFileSync(stampFile, now);

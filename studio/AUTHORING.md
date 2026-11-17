@@ -37,11 +37,22 @@ Every scene may have `narration` (what the voice says; this sets the scene lengt
 | `section` | `title`, `subtitle`, `value` ("01") | chapter break in videos over 90 s |
 | `bullets` | `title`, `items` (1-6, each under 80 chars) | lists of benefits or facts |
 | `image` | `image` (file from the brief's file list), `title`, `label`, `ring` | screenshots; `ring: [x, y, w, h]` in % highlights an area, only use if you know where it is |
+| `animate` | `image` (the photo, required), `direction`, `effect`, `duration` | a photo of a sign / logo / title lettering whose letters should come alive (see below) |
 | `stat` | `value` ("92%", "1,200", "3x"), `label`, `note` | one big number |
 | `steps` | `title`, `steps` (2-5 of `{title, text}`) | how it works, onboarding |
 | `compare` | `title`, `left` and `right` each `{title, items (1-5)}` | before/after, us/them |
 | `quote` | `text` (max 180 chars), `author` | testimonial |
 | `cta` | `title`, `subtitle`, `button`, `url` | closing call to action, last scene |
+
+### The `animate` scene
+
+Use it only when the brief includes a **photo that contains lettering** (shop sign, logo on a wall, poster title) and the person wants it animated, "alive", moving or bouncing. The letters are cut out of the real photo and animated; at the end the photo is back untouched.
+
+- `image`: the photo's file name from the file list. It is required and must really contain the lettering.
+- `direction`: the person's wish in their own words and language, copied as they wrote it (for example "make the letters of the logo come alive"). It also tells the program which text to animate if the photo has several. Optional.
+- `effect`: `"characters"` (letters get eyes, arms and legs and act like cartoon characters), `"bounce"` (only the letters move and jump) or `"auto"` (default; decided from `direction`).
+- `duration`: seconds, 8 to 14 is best, default 10. Narration is optional; if you add it, keep it short and about the shop or brand. An animate scene is never shorter than its `duration`.
+- Put the animate scene in the middle or at the start, not as the closing scene (finish with `cta`). Never promise the letters will do something in the narration that the effect does not do.
 
 ## Rules for good videos
 

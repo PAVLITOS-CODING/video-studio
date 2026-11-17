@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { concurrency, DEFAULT_MUSIC, REMOTION_DIR, requireRemotion, TTS_PY, ROOT } from "./env.mjs";
+import { prepareAnimations } from "./animate.mjs";
 import { buildProps, estimateSeconds, toSrt } from "./timeline.mjs";
 import { validateVideo } from "./validate.mjs";
 
@@ -75,6 +76,7 @@ export async function preview(jobDir, emit = noop) {
   const est = {};
   for (const s of video.scenes) if (s.narration) est[s.id] = estimateSeconds(s.narration, video.speed);
   const props = buildProps(video, est, { jobDir });
+  await prepareAnimations(props, jobDir, pub, emit, { mode: "preview" });
   const serveUrl = await bundleJob(pub, emit, "Preparing the video engine");
   const { selectComposition, renderStill } = requireRemotion("@remotion/renderer");
   const composition = await selectComposition({ serveUrl, id: "StudioVideo", inputProps: props });
@@ -166,6 +168,7 @@ export async function build(jobDir, emit = noop) {
 
   const voiceSeconds = await makeVoice(video, work, emit);
   const props = buildProps(video, voiceSeconds, { jobDir });
+  await prepareAnimations(props, jobDir, pub, emit, { mode: "build" });
   fs.writeFileSync(path.join(work, "props.json"), JSON.stringify(props, null, 1));
   const mix = await makeAudio(video, props, voiceSeconds, work, jobDir, emit);
 

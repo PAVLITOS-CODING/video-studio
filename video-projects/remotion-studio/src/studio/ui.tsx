@@ -8,12 +8,20 @@ export const useLayout = () => {
   return { u, portrait: height > width, width, height, fps };
 };
 
-export const useSpring = (delay = 0, durationInFrames = 26) => {
+/**
+ * The one motion curve of the whole studio: a critically damped spring (no bounce, starts and ends gently).
+ * Everything that appears uses it, so all animation has the same smooth feel. 34 frames = about 1.1 s.
+ */
+export const useSpring = (delay = 0, durationInFrames = 34) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   return spring({ frame: frame - delay, fps, config: { damping: 200 }, durationInFrames });
 };
 
+/** Seconds of overlap while one scene dissolves into the next (in frames). Used by StudioVideo. */
+export const SCENE_OVERLAP = 18;
+
+/** Something that glides in: it fades, moves a short distance and sharpens, all on the same curve. */
 export const Rise: React.FC<{
   delay?: number;
   dy?: number;
@@ -22,7 +30,11 @@ export const Rise: React.FC<{
 }> = ({ delay = 0, dy = 36, children, style }) => {
   const { u } = useLayout();
   const p = useSpring(delay);
-  return <div style={{ opacity: p, transform: `translateY(${(1 - p) * dy * u}px)`, ...style }}>{children}</div>;
+  return (
+    <div style={{ opacity: p, transform: `translateY(${(1 - p) * dy * u}px)`, filter: p < 0.999 ? `blur(${(1 - p) * 8 * u}px)` : undefined, ...style }}>
+      {children}
+    </div>
+  );
 };
 
 /** Frame (local to the scene) at which item i of n should appear, spread across the narration. */
