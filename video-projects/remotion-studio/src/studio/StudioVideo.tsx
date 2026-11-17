@@ -68,8 +68,11 @@ const SceneWrap: React.FC<{ s: SceneProps; props: StudioProps; t: Theme; accent:
   const { u } = useLayout();
   const Block = BLOCKS[s.type] ?? BLOCKS.bullets;
   const dur = s.durationFrames;
-  const inn = interpolate(f, [0, 20], [0, 1], { easing: Easing.out(Easing.cubic), extrapolateRight: "clamp" });
-  const out = last
+  // an animation shows a real photo: it appears quickly and, as the last scene, stays on screen instead of fading to the background
+  const inn = interpolate(f, [0, s.type === "animate" ? 8 : 20], [0, 1], { easing: Easing.out(Easing.cubic), extrapolateRight: "clamp" });
+  const out = last && s.type === "animate"
+    ? 1
+    : last
     ? interpolate(f, [dur - 14, dur], [1, 0], { easing: Easing.inOut(Easing.cubic), extrapolateLeft: "clamp", extrapolateRight: "clamp" })
     : interpolate(f, [dur - 4, dur + SCENE_OVERLAP - 2], [1, 0], { easing: Easing.in(Easing.cubic), extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const showMark = s.type !== "title" && s.type !== "cta" && s.type !== "animate";

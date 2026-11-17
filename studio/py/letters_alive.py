@@ -1,4 +1,5 @@
-"""Animate the cut-out letters of a sign ("they come alive") on top of the clean wall plate.
+"""Animate the cut-out elements of a photo (letters of a sign, objects) on top of the clean background plate,
+with an optional camera move and overlay effects (sparkles, snow, confetti...).
 
 Needs the output of sign_cut.py (<dir>/cut/plate.png, sprites/, sprites.json, photo.png).
 Usage: letters_alive.py <dir> [--seconds 10] [--fps 30] [--blur 2] [--effect characters|bounce]
@@ -55,7 +56,16 @@ class Sprite:
         self.kind = meta.get("kind", "letter")
         self.is_bar = self.kind == "bar"
         self.is_word = self.kind == "word"
+        self.is_object = self.kind == "object"
+        self.motion = meta.get("motion", "float")
+        self.character = bool(meta.get("character", False))
+        self.plain_object = self.is_object and not self.character  # moves with a simple motion, no cartoon character
         self.px, self.py = self.x + self.w / 2, self.y + self.h * 0.96  # pivot: bottom centre (letters stay grounded)
+        if self.plain_object:
+            if self.motion == "swing":
+                self.py = self.y + self.h * 0.04  # hangs from its top
+            elif self.motion in ("pulse", "float", "wiggle", "spin"):
+                self.py = self.y + self.h * 0.5
         self.rng = rng
         self.phase = rng.uniform(0, 6.28)
         # entrance randomness is chosen ONCE per sprite (drawing new random numbers every frame makes it jitter)
@@ -89,6 +99,14 @@ def pose_for(sp, t, order, count, cfg):
         out["dy"] = (1 - e) * 60
         out["rz"] = (1 - e) * en["side"] * 25
         out["opacity"] = smoothstep(u * 3)
+    elif sp.plain_object:
+        delay = 0.5 + 0.4 * order
+        dur = 1.3
+        u = clamp((t - delay) / dur)
+        e = ease_out_back(u, 0.6) if u < 1 else 1.0
+        out["sx"] = out["sy"] = max(0.001, 0.25 + 0.75 * e)
+        out["dy"] = (1 - e) * 40
+        out["opacity"] = smoothstep(u * 4)
     else:
         delay = 0.35 + 0.16 * order
         dur = 1.5
@@ -115,6 +133,44 @@ def pose_for(sp, t, order, count, cfg):
             out["rz"] += idle_w * 1.4 * math.sin(t * 1.7 + sp.phase)
         elif sp.is_bar:
             out["sy"] *= 1 + idle_w * 0.04 * math.sin(t * 2.4 + sp.phase)
+        elif sp.plain_object:
+            ph = sp.phase
+            m = sp.motion
+            if m == "bounce":
+                period = 1.9
+                tt = (t - 0.3 * order) % period
+                crouch, air, settle = 0.3, 0.7, 0.6
+                lift = 0.0
+                if tt < crouch:
+                    k = smoothstep(tt / crouch)
+                    out["sy"] *= 1 - idle_w * 0.07 * math.sin(math.pi * k * 0.5)
+                    out["sx"] *= 1 + idle_w * 0.04 * math.sin(math.pi * k * 0.5)
+                elif tt < crouch + air:
+                    k = (tt - crouch) / air
+                    lift = math.sin(math.pi * k) ** 1.15
+                    out["sy"] *= 1 + idle_w * (0.05 * lift - 0.07 * (1 - k) ** 2)
+                elif tt < crouch + air + settle:
+                    g = (tt - crouch - air) / settle
+                    out["sy"] *= 1 - idle_w * 0.10 * (1 - g) ** 2 * math.sin(math.pi * min(1.0, g * 1.5))
+                    out["sx"] *= 1 + idle_w * 0.07 * (1 - g) ** 2 * math.sin(math.pi * min(1.0, g * 1.5))
+                out["dy"] -= idle_w * sp.h * 0.45 * lift
+            elif m == "sway":
+                out["rz"] += idle_w * 6 * math.sin(2 * math.pi * 0.45 * t + ph)
+                out["dx"] += idle_w * sp.w * 0.02 * math.sin(2 * math.pi * 0.45 * t + ph + 0.8)
+            elif m == "swing":
+                out["rz"] += idle_w * 9 * math.sin(2 * math.pi * 0.4 * t + ph)
+            elif m == "pulse":
+                s = 1 + idle_w * 0.07 * math.sin(2 * math.pi * 0.9 * t + ph)
+                out["sx"] *= s
+                out["sy"] *= s
+            elif m == "spin":  # turns side to side like a turntable (always comes back to face front)
+                out["ry"] += idle_w * 55 * math.sin(2 * math.pi * 0.3 * t + ph)
+            elif m == "wiggle":
+                out["rz"] += idle_w * 5 * math.sin(2 * math.pi * 1.6 * t + ph)
+                out["dx"] += idle_w * sp.w * 0.015 * math.sin(2 * math.pi * 1.6 * t + ph * 2)
+            else:  # float
+                out["dy"] += idle_w * sp.h * 0.045 * math.sin(2 * math.pi * 0.5 * t + ph)
+                out["rz"] += idle_w * 1.8 * math.sin(2 * math.pi * 0.35 * t + ph)
         else:
             # breathing + wobble
             br = 1 + idle_w * 0.018 * math.sin(t * 2.6 + sp.phase)
@@ -221,15 +277,110 @@ def draw(canvas, sp, pz, glint):
 
 
 def camera_matrix(t, T, cfg):
+    """The virtual camera: push-in, pull-out, pan-left, pan-right or none (amount 0.3 - 1.5 = how strong)."""
     W, H = cfg["W"], cfg["H"]
     ow, oh = cfg["out_w"], cfg["out_h"]
-    z = 1 + cfg["zoom"] * ease_in_out(clamp(t / T))
+    move = cfg["camera"].get("move", "push-in")
+    amt = clamp(float(cfg["camera"].get("amount", 1.0)), 0.0, 1.5)
+    e = ease_in_out(clamp(t / T))
+    shift = 0.0
+    if move == "push-in":
+        z = 1 + 0.07 * amt * e
+    elif move == "pull-out":
+        z = 1 + 0.07 * amt * (1 - e)
+    elif move in ("pan-left", "pan-right"):
+        z = 1 + 0.05 * amt
+        shift = (e - 0.5) * 2 * 0.02 * amt * W * (-1 if move == "pan-left" else 1)
+    else:
+        z = 1.0
     fx, fy = cfg["focus"]
     k = 1 - 1 / z
-    cx = W / 2 + (fx - W / 2) * k
+    cx = W / 2 + (fx - W / 2) * k + shift
     cy = H / 2 + (fy - H / 2) * k
     s = (ow / W) * z
     return np.array([[s, 0, ow / 2 - cx * s], [0, s, oh / 2 - cy * s]], np.float64)
+
+
+# ---------------------------------------------------------------- overlay effects
+PARTICLES = {"sparkles": 22, "snow": 90, "rain": 140, "confetti": 70, "hearts": 16, "bubbles": 22}
+CONFETTI = [(60, 80, 255), (70, 200, 255), (110, 220, 120), (255, 170, 60), (210, 90, 220)]
+
+
+def make_particles(ov, W, H, anchors, seed):
+    rng = np.random.RandomState(seed)
+    n = max(1, int(PARTICLES[ov["type"]] * float(ov.get("intensity", 0.6)) * 1.4))
+    p = dict(type=ov["type"], n=n, ph=rng.uniform(0, 6.28, n), sz=rng.uniform(0.6, 1.4, n), col=rng.randint(0, len(CONFETTI), n))
+    if ov["type"] == "sparkles" and anchors:
+        boxes = [anchors[i] for i in rng.randint(0, len(anchors), n)]
+        p["x0"] = np.array([rng.uniform(b[0], b[2]) for b in boxes])
+        p["y0"] = np.array([rng.uniform(b[1], b[3]) for b in boxes])
+    else:
+        p["x0"] = rng.uniform(0, W, n)
+        p["y0"] = rng.uniform(0, H, n)
+    p["v"] = rng.uniform(0.6, 1.4, n)
+    return p
+
+
+def _poly(msk, pts, a):
+    cv2.fillPoly(msk, [np.round(np.array(pts, np.float32) * 16).astype(np.int32)], a, cv2.LINE_AA, 4)
+
+
+def _heart(cx, cy, s):
+    th = np.linspace(0, 2 * math.pi, 28)
+    x = 16 * np.sin(th) ** 3
+    y = -(13 * np.cos(th) - 5 * np.cos(2 * th) - 2 * np.cos(3 * th) - np.cos(4 * th))
+    return np.stack([cx + x * s / 16.0 * 1.0, cy + y * s / 16.0], 1)
+
+
+def draw_overlay(canvas, p, t, W, H, strength):
+    """Draw one kind of particle onto the (float) canvas. Each kind has its own colour(s)."""
+    kind = p["type"]
+    groups = {}  # colour -> mask
+    def mask_for(color):
+        if color not in groups:
+            groups[color] = np.zeros((H, W), np.uint8)
+        return groups[color]
+    for i in range(p["n"]):
+        ph, sz = p["ph"][i], p["sz"][i]
+        if kind == "snow":
+            y = (p["y0"][i] + 110 * p["v"][i] * t) % (H + 40) - 20
+            x = p["x0"][i] + 22 * math.sin(t * 0.8 + ph)
+            cv2.circle(mask_for((255, 255, 255)), (int(x), int(y)), int(2 + 3 * sz), int(230 * strength), -1, cv2.LINE_AA)
+        elif kind == "rain":
+            y = (p["y0"][i] + 1100 * p["v"][i] * t) % (H + 60) - 30
+            x = p["x0"][i] - 0.25 * y
+            cv2.line(mask_for((235, 225, 215)), (int(x), int(y)), (int(x - 5), int(y + 26)), int(150 * strength), 1, cv2.LINE_AA)
+        elif kind == "confetti":
+            y = (p["y0"][i] + 210 * p["v"][i] * t) % (H + 60) - 30
+            x = p["x0"][i] + 30 * math.sin(t * 1.1 + ph)
+            ang = ph + t * (2 + sz)
+            w, h = 9 * sz, 15 * sz * abs(math.cos(t * 3 + ph)) + 2
+            c, s_ = math.cos(ang), math.sin(ang)
+            pts = [(x + c * dx - s_ * dy, y + s_ * dx + c * dy) for dx, dy in ((-w, -h), (w, -h), (w, h), (-w, h))]
+            _poly(mask_for(CONFETTI[int(p["col"][i])]), pts, int(235 * strength))
+        elif kind == "hearts":
+            y = H + 60 - ((p["y0"][i] + 95 * p["v"][i] * t) % (H + 140))
+            x = p["x0"][i] + 28 * math.sin(t * 0.9 + ph)
+            fade = clamp(min(y, H - y) / 120.0)
+            _poly(mask_for((130, 90, 255)), _heart(x, y, 22 * sz), int(215 * strength * fade))
+        elif kind == "bubbles":
+            y = H + 40 - ((p["y0"][i] + 80 * p["v"][i] * t) % (H + 100))
+            x = p["x0"][i] + 20 * math.sin(t * 0.7 + ph)
+            r = int(10 + 16 * sz)
+            m = mask_for((255, 255, 255))
+            cv2.circle(m, (int(x), int(y)), r, int(150 * strength), 2, cv2.LINE_AA)
+            cv2.circle(m, (int(x - r * 0.35), int(y - r * 0.35)), max(2, r // 5), int(210 * strength), -1, cv2.LINE_AA)
+        elif kind == "sparkles":
+            a = max(0.0, math.sin(2 * math.pi * (0.45 * t * p["v"][i] + ph / 6.28))) ** 3
+            if a < 0.02:
+                continue
+            r = (9 + 20 * sz) * (0.4 + 0.6 * a)
+            x, y = p["x0"][i], p["y0"][i]
+            pts = [(x, y - r), (x + r * 0.2, y - r * 0.2), (x + r, y), (x + r * 0.2, y + r * 0.2), (x, y + r), (x - r * 0.2, y + r * 0.2), (x - r, y), (x - r * 0.2, y - r * 0.2)]
+            _poly(mask_for((215, 245, 255)), pts, int(255 * a * strength))
+    for color, m in groups.items():
+        a = (m.astype(np.float32) / 255.0)[..., None]
+        canvas[...] = canvas * (1 - a) + np.array(color, np.float32) * a
 
 
 def main():
@@ -254,11 +405,15 @@ def main():
     out_h = int(round(out_w * H / W / 2) * 2)
     k = a.seconds / 10.0  # the timeline below is written for 10 s
     timeline = dict(hello=(2.6 * k, 3.9 * k), march=(4.0 * k, 5.7 * k), hop=(5.4 * k, 7.2 * k), dance=(6.9 * k, 8.0 * k), bye=(7.7 * k, 8.5 * k))
-    cfg = dict(seconds=a.seconds, W=W, H=H, out_w=out_w, out_h=out_h, zoom=0.07, focus=(W * 0.52, H * 0.40), timeline=timeline)
+    plan = meta.get("plan", {})
+    camera = dict({"move": "push-in", "amount": 1.0}, **(plan.get("camera") or {}))
+    overlays = [o for o in (plan.get("overlays") or []) if o.get("type") in PARTICLES]
+    cfg = dict(seconds=a.seconds, W=W, H=H, out_w=out_w, out_h=out_h, camera=camera, focus=(W * 0.5, H * 0.45), timeline=timeline)
 
     rng = np.random.RandomState(7)
     sprites = [Sprite(m, os.path.join(cut, "sprites"), np.random.RandomState(rng.randint(1e6))) for m in meta["sprites"]]
-    letters = sorted([s for s in sprites if not s.is_bar and not s.is_word], key=lambda s: s.x)
+    letters = sorted([s for s in sprites if not s.is_bar and not s.is_word and not s.plain_object], key=lambda s: s.x)  # letters and cartoon-character objects
+    objects = sorted([s for s in sprites if s.plain_object], key=lambda s: s.x)
     words = sorted([s for s in sprites if s.is_word], key=lambda s: (s.y, s.x))
     bars = sorted([s for s in sprites if s.is_bar], key=lambda s: s.x)
     order = {}
@@ -266,12 +421,19 @@ def main():
         order[s.name] = i
     for i, s in enumerate(words):
         order[s.name] = i
+    for i, s in enumerate(objects):
+        order[s.name] = i
     for i, s in enumerate(bars):
         order[s.name] = i
-    draw_order = bars + letters + words
+    draw_order = bars + objects + letters + words
     if a.effect == "characters":
         for s in letters:
             lc.prepare(s)  # where the eyes, shoulders and hips of this letter go
+    # the camera looks at the middle of whatever is being animated
+    if sprites:
+        cfg["focus"] = (float(np.mean([s.x + s.w / 2 for s in sprites])), float(np.mean([s.y + s.h / 2 for s in sprites])))
+    anchors = [(s.x, s.y, s.x + s.w, s.y + s.h) for s in sprites]
+    particles = [make_particles(o, W, H, anchors, 100 + i) for i, o in enumerate(overlays)]
 
     n = int(round(a.seconds * a.fps))
     out_path = a.out or os.path.join(a.job, "clip.mp4")
@@ -283,7 +445,8 @@ def main():
     def render_canvas(t):
         canvas = plate.copy()
         glint = None
-        if G0 <= t <= G1:
+        has_sweep = any(o.get("type") == "lightsweep" for o in (plan.get("overlays") or []))
+        if (letters or has_sweep) and G0 <= t <= G1:
             u = (t - G0) / (G1 - G0)
             glint = dict(pos=(-200 + u * 1900) * 0.866 - 0.5 * 500, width=70.0, power=math.sin(math.pi * u))
         for sp in draw_order:
@@ -293,6 +456,9 @@ def main():
                 cs = lc.state(t, order[sp.name], sp.phase, pz["lift"], pz["hop"], pz["march"], pz["dance"], pz["wave"], pz["present"])
                 target = lc.compose(sp, cs)
             draw(canvas, target, pz, glint)
+        ramp = smoothstep((t - 0.5) / 0.9)
+        for ov, p_ in zip(overlays, particles):
+            draw_overlay(canvas, p_, t, W, H, ramp * clamp(0.4 + float(ov.get("intensity", 0.6))))
         # crossfade to the untouched photo at the very end so the last frame is exactly the real sign
         fade = smoothstep((t - (a.seconds - 1.0)) / 0.6)
         if fade > 0:

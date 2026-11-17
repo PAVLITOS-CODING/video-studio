@@ -153,7 +153,7 @@ export function validateVideo(raw, { jobDir } = {}) {
         break;
       }
       case "animate": {
-        text("direction", { max: 300 });
+        text("direction", { max: 600 });
         if (!isStr(sc.image)) err(`${w}: "image" must be the file name of the photo (from the job's assets folder) that contains the lettering.`);
         else if (jobDir && !fs.existsSync(path.join(jobDir, "assets", sc.image))) err(`${w}: photo "${sc.image}" was not found in assets/. An animation needs the real photo.`);
         else out.image = sc.image;

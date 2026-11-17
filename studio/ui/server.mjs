@@ -68,6 +68,20 @@ async function writeAndPreview(id, prompt, force) {
   }
 }
 
+const ANIMATE_FORMATS = ["9:16", "16:9", "1:1"];
+
+/** The script of an animation job: one animate scene (no voice, no music). */
+function animateScript(photo, a) {
+  return {
+    title: "Animated photo",
+    format: ANIMATE_FORMATS.includes(a.format) ? a.format : "9:16",
+    theme: "night",
+    music: false,
+    captions: false,
+    scenes: [{ type: "animate", image: photo, duration: Math.min(20, Math.max(6, Number(a.seconds) || 10)), ...(a.prompt ? { direction: a.prompt } : {}) }],
+  };
+}
+
 async function buildJob(id) {
   try {
     patchJob(id, { status: "building", error: null, progress: { stage: "voice", pct: 0, msg: "Starting" } });
@@ -184,6 +198,23 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { id });
     }
 
+    if (req.method === "POST" && p === "/api/animate") {
+      if (busy) return send(res, 409, { error: "Another video is being made right now. Please wait until it finishes." });
+      const b = await readBody(req);
+      if (!b.data || !b.name) return send(res, 400, { error: "Please choose a photo first." });
+      const prompt = String(b.prompt ?? "").trim().slice(0, 600);
+      const ext = [".png", ".jpg", ".jpeg", ".webp"].includes(path.extname(String(b.name)).toLowerCase()) ? path.extname(String(b.name)).toLowerCase() : ".jpg";
+      const { id, dir } = newJobDir(JOBS_DIR, "animation");
+      const photo = `photo${ext}`;
+      fs.writeFileSync(path.join(dir, "assets", photo), Buffer.from(b.data, "base64"));
+      const animate = { prompt, format: ANIMATE_FORMATS.includes(b.format) ? b.format : "9:16", seconds: Math.min(20, Math.max(6, Number(b.seconds) || 10)), photo };
+      fs.writeFileSync(path.join(dir, "video.json"), JSON.stringify(animateScript(photo, animate), null, 2));
+      saveJob({ id, kind: "animate", status: "building", createdAt: Date.now(), title: prompt.slice(0, 60) || "Animated photo", animate });
+      busy = id;
+      buildJob(id);
+      return send(res, 200, { id });
+    }
+
     const m = p.match(/^\/api\/jobs\/([a-z0-9-]+)(?:\/(\w+))?$/);
     if (m) {
       const [, id, action] = m;
@@ -193,7 +224,25 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "GET" && !action) {
         const job = readJob(id);
         const vfile = path.join(dir, "video.json");
-        return send(res, 200, { ...job, script: fs.existsSync(vfile) ? readJson(vfile) : null });
+        const sfile = path.join(dir, "work", "animate", "s1", "summary.json");
+        return send(res, 200, { ...job, script: fs.existsSync(vfile) ? readJson(vfile) : null, plan: job.kind === "animate" && fs.existsSync(sfile) ? readJson(sfile) : null });
+      }
+      if (req.method === "POST" && action === "reanimate") {
+        if (busy) return send(res, 409, { error: "Another video is being made right now." });
+        const job = readJob(id);
+        if (job?.kind !== "animate") return send(res, 400, { error: "This is not an animation." });
+        const b = await readBody(req);
+        const animate = {
+          ...job.animate,
+          prompt: b.prompt === undefined ? job.animate.prompt : String(b.prompt).trim().slice(0, 600),
+          format: ANIMATE_FORMATS.includes(b.format) ? b.format : job.animate.format,
+          seconds: Math.min(20, Math.max(6, Number(b.seconds) || job.animate.seconds)),
+        };
+        fs.writeFileSync(path.join(dir, "video.json"), JSON.stringify(animateScript(animate.photo, animate), null, 2));
+        patchJob(id, { animate, title: animate.prompt.slice(0, 60) || "Animated photo" });
+        busy = id;
+        buildJob(id);
+        return send(res, 200, { ok: true });
       }
       if (req.method === "POST" && action === "revise") {
         if (busy) return send(res, 409, { error: "Another video is being made right now." });

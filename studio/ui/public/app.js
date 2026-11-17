@@ -57,14 +57,16 @@ async function showHome() {
     ${missing.length ? `<div class="banner bad"><b>Setup needed on this PC:</b><br>${missing.map((c) => `• ${esc(c.label)}: ${esc(c.fix)}`).join("<br>")}</div>` : ""}
     <h1>What video do you want to make?</h1>
     <p class="lead">Describe it in your own words. We write the script, record the voice, add music and captions, and hand you a finished video.</p>
-    <div class="actions"><button class="btn" id="new">＋ Make a new video</button></div>
+    <div class="actions"><button class="btn" id="new">＋ Make a new video</button><button class="btn ghost" id="animate">✨ Animate a photo</button></div>
     ${state.jobs.length ? `<h2 style="margin-top:44px">Your videos</h2><div class="jobs">${state.jobs.map((j) => jobCard(j)).join("")}</div>` : ""}`;
   document.getElementById("new").onclick = showForm;
+  document.getElementById("animate").onclick = showAnimateForm;
   document.querySelectorAll(".job").forEach((el) => (el.onclick = () => openJob(el.dataset.id)));
 }
 
 function jobCard(j) {
   const label = { writing: "Writing…", previewing: "Drawing…", review: "Ready to review", building: "Making video…", done: "Finished", error: "Problem" }[j.status] ?? j.status;
+  // (animation jobs use the same cards)
   return `<div class="job" data-id="${esc(j.id)}"><div class="im">${j.thumb ? `<img src="/files/${esc(j.id)}/output/${esc(j.thumb)}">` : label}</div><div class="tx">${esc(j.title)}<small>${label}</small></div></div>`;
 }
 
@@ -180,11 +182,153 @@ async function submitForm() {
   }
 }
 
+// ---------------------------------------------------------------- animate a photo
+const anim = { photo: null, format: "9:16", seconds: 10 };
+const ANIM_EXAMPLES = [
+  "Make the letters of the logo come alive, like cartoon characters",
+  "Add falling snow and sparkles, with a slow zoom in",
+  "Make the lamps swing gently and add a light sweep",
+  "Give the objects faces and arms and let them dance",
+];
+
+function showAnimateForm(prefill) {
+  current = null;
+  clearTimeout(timer);
+  location.hash = "";
+  anim.photo = prefill?.photo ?? null;
+  $app.innerHTML = `
+    <h1>Animate a photo</h1>
+    <p class="lead">Choose a photo and say in your own words what should happen. The things that move are cut out of your photo, so the result looks like your photo, not like AI.</p>
+
+    <div class="card"><h2><span class="num">1</span>Your photo</h2>
+      <div class="drop" id="adrop">Click to choose a photo, or drag it here<input type="file" id="apic" accept="image/png,image/jpeg,image/webp" hidden></div>
+      <div class="thumbs" id="athumb"></div>
+    </div>
+
+    <div class="card"><h2><span class="num">2</span>What should happen?</h2>
+      <p class="hint">Write it freely, in any language. For example which letters or objects should move, and how.</p>
+      <textarea id="aprompt" placeholder="Example: make the letters of the logo come alive, like little characters"></textarea>
+      <div class="chips" id="aex">${ANIM_EXAMPLES.map((x, i) => `<div class="chip" data-i="${i}">${esc(x)}</div>`).join("")}</div>
+    </div>
+
+    <div class="card"><h2><span class="num">3</span>Shape and length</h2>
+      <div class="chips" id="afmt">${[["9:16", "Vertical (Reels, TikTok)"], ["16:9", "Widescreen"], ["1:1", "Square"]].map(([k, n]) => `<div class="chip ${k === anim.format ? "on" : ""}" data-k="${k}">${n}</div>`).join("")}</div>
+      <label>How long?</label>
+      <div class="chips" id="asec">${[8, 10, 14].map((n) => `<div class="chip ${n === anim.seconds ? "on" : ""}" data-n="${n}">${n} seconds</div>`).join("")}</div>
+    </div>
+
+    <div class="actions"><button class="btn" id="ago">Animate my photo</button><button class="btn ghost" id="acancel">Cancel</button></div>
+    <p class="muted">It takes about 3 to 6 minutes on a normal PC (no graphics card needed). The photo is moved, bent and decorated, but nothing new is invented: it cannot make a person change pose or add objects that are not in the photo.</p>`;
+
+  const prompt = document.getElementById("aprompt");
+  if (prefill?.prompt) prompt.value = prefill.prompt;
+  document.querySelectorAll("#aex .chip").forEach((c) => (c.onclick = () => (prompt.value = ANIM_EXAMPLES[Number(c.dataset.i)])));
+  const pickOne = (sel, attr, key, cast = (x) => x) =>
+    document.querySelectorAll(`${sel} > *`).forEach((el) => (el.onclick = () => {
+      anim[key] = cast(el.dataset[attr]);
+      document.querySelectorAll(`${sel} > *`).forEach((x) => x.classList.toggle("on", x === el));
+    }));
+  pickOne("#afmt", "k", "format");
+  pickOne("#asec", "n", "seconds", Number);
+
+  const drop = document.getElementById("adrop");
+  const input = document.getElementById("apic");
+  const showThumb = () => {
+    document.getElementById("athumb").innerHTML = anim.photo ? `<div class="t"><img src="${anim.photo.url}"><button title="Remove">×</button></div>` : "";
+    const x = document.querySelector("#athumb button");
+    if (x) x.onclick = () => ((anim.photo = null), showThumb());
+  };
+  const take = async (list) => {
+    const f = [...list].find((x) => /^image\//.test(x.type));
+    if (!f) return;
+    if (f.size > 25 * 1024 * 1024) return toast(`${f.name} is too big (max 25 MB).`);
+    anim.photo = { name: f.name, data: await readB64(f), url: URL.createObjectURL(f) };
+    showThumb();
+  };
+  drop.onclick = () => input.click();
+  drop.ondragover = (e) => (e.preventDefault(), drop.classList.add("over"));
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => (e.preventDefault(), drop.classList.remove("over"), take(e.dataTransfer.files));
+  input.onchange = () => take(input.files);
+  showThumb();
+  document.getElementById("acancel").onclick = showHome;
+  document.getElementById("ago").onclick = async () => {
+    if (!anim.photo) return toast("Please choose a photo first.");
+    const btn = document.getElementById("ago");
+    btn.disabled = true;
+    btn.textContent = "Uploading…";
+    try {
+      const r = await api("/api/animate", { name: anim.photo.name, data: anim.photo.data, prompt: prompt.value.trim(), format: anim.format, seconds: anim.seconds });
+      openJob(r.id);
+    } catch (e) {
+      toast(e.message);
+      btn.disabled = false;
+      btn.textContent = "Animate my photo";
+    }
+  };
+}
+
+let showRedo = false;
+
+function renderAnimateJob(job) {
+  const a = job.animate ?? {};
+  const plan = job.plan;
+  if (job.status === "building") {
+    $app.innerHTML = `<div class="card working"><div class="spinner"></div><h2>Animating your photo…</h2>
+      <p class="muted">Claude plans the motion first, then everything is cut out and animated on your PC. About 3 to 6 minutes.</p>
+      <p id="pmsg">${esc(job.progress?.msg ?? "")}</p><div class="bar"><div id="pbar"></div></div></div>`;
+    updateProgress(job);
+    return;
+  }
+  const redoForm = `<div class="card" style="margin-top:20px"><h2>Try something different</h2>
+      <p class="hint">Same photo, new instructions.</p>
+      <textarea id="rprompt" style="min-height:80px">${esc(a.prompt ?? "")}</textarea>
+      <div class="chips" id="rsec">${[8, 10, 14].map((n) => `<div class="chip ${n === (a.seconds ?? 10) ? "on" : ""}" data-n="${n}">${n} seconds</div>`).join("")}</div>
+      <div class="actions"><button class="btn" id="rgo">Animate again</button><button class="btn ghost" id="rcancel">Cancel</button></div></div>`;
+  const wire = () => {
+    const red = { seconds: a.seconds ?? 10 };
+    document.querySelectorAll("#rsec > *").forEach((el) => (el.onclick = () => {
+      red.seconds = Number(el.dataset.n);
+      document.querySelectorAll("#rsec > *").forEach((x) => x.classList.toggle("on", x === el));
+    }));
+    document.getElementById("rcancel").onclick = () => { showRedo = false; renderKey = ""; pollJob(); };
+    document.getElementById("rgo").onclick = async () => {
+      try {
+        await api(`/api/jobs/${job.id}/reanimate`, { prompt: document.getElementById("rprompt").value.trim(), seconds: red.seconds });
+        showRedo = false; renderKey = ""; pollJob();
+      } catch (e) { toast(e.message); }
+    };
+  };
+  if (job.status === "error") {
+    $app.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="err">${esc(job.error)}</p>
+      <div class="actions"><button class="btn" id="again">Try again</button><button class="btn ghost" id="anew">Start over</button><button class="btn ghost" id="del">Delete</button></div></div>${showRedo ? redoForm : ""}`;
+    document.getElementById("again").onclick = async () => { try { await api(`/api/jobs/${job.id}/reanimate`, {}); renderKey = ""; pollJob(); } catch (e) { toast(e.message); } };
+    document.getElementById("anew").onclick = () => showAnimateForm();
+    document.getElementById("del").onclick = () => delJob(job.id);
+    return;
+  }
+  const o = job.outputs?.[job.outputs.length - 1];
+  const base = `/files/${job.id}/output/`;
+  const items = plan ? [plan.letters ? `${plan.letters} letters (${plan.effect === "bounce" ? "bouncing" : "as characters"})` : "", ...(plan.objects ?? []), plan.camera && plan.camera.move !== "none" ? `camera: ${plan.camera.move}` : "", ...(plan.overlays ?? []).map((x) => x.type)].filter(Boolean) : [];
+  $app.innerHTML = `<h1>${esc(job.title ?? "Your animation")}</h1><p class="lead">Your animation is ready (${fmtTime(o?.seconds ?? 0)}).</p>
+    ${o ? `<video controls src="${base}${esc(o.video)}" poster="${base}${esc(o.thumbnail)}"></video>` : ""}
+    ${plan?.summary ? `<div class="card" style="margin-top:18px"><h2>What was done</h2><p>${esc(plan.summary)}</p>${items.length ? `<p class="muted">${items.map(esc).join(" · ")}</p>` : ""}${plan.limits ? `<p class="hint"><b>Please note:</b> ${esc(plan.limits)}</p>` : ""}</div>` : ""}
+    <div class="actions" style="margin-top:18px">${o ? `<a class="btn" href="${base}${esc(o.video)}" download>Download video</a>` : ""}
+      <button class="btn ghost" id="folder">Open folder</button><button class="btn ghost" id="redo">Try different instructions</button>
+      <button class="btn ghost" id="anew">Animate another photo</button><button class="btn ghost" id="del">Delete</button></div>${showRedo ? redoForm : ""}`;
+  document.getElementById("folder").onclick = () => api(`/api/jobs/${job.id}/open`, {}).catch((e) => toast(e.message));
+  document.getElementById("redo").onclick = () => { showRedo = true; renderKey = ""; pollJob(); };
+  document.getElementById("anew").onclick = () => showAnimateForm();
+  document.getElementById("del").onclick = () => delJob(job.id);
+  if (showRedo) wire();
+}
+
 // ---------------------------------------------------------------- job screen
 async function openJob(id) {
   current = id;
   renderKey = "";
   showReviewInDone = false;
+  showRedo = false;
   location.hash = id;
   await pollJob();
 }
@@ -199,7 +343,7 @@ async function pollJob() {
     toast(e.message);
     return showHome();
   }
-  const key = `${job.status}|${job.previewAt}|${(job.outputs ?? []).length}|${showReviewInDone}`;
+  const key = `${job.status}|${job.previewAt}|${(job.outputs ?? []).length}|${showReviewInDone}|${showRedo}`;
   if (key !== renderKey) {
     renderKey = key;
     renderJob(job);
@@ -219,6 +363,7 @@ function updateProgress(job) {
 }
 
 function renderJob(job) {
+  if (job.kind === "animate") return renderAnimateJob(job);
   const title = esc(job.title ?? "Your video");
   if (["writing", "previewing", "building"].includes(job.status)) {
     const what = { writing: ["Claude is writing your script…", "This usually takes less than a minute."], previewing: ["Drawing your scenes…", "The first time on a PC can take a minute."], building: ["Making your video…", "Recording the voice, mixing the music, rendering. This takes about 1 to 3 minutes."] }[job.status];

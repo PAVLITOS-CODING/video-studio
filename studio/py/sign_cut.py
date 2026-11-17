@@ -10,7 +10,10 @@ groups.json:
 { "photo": "photo.jpg",                                   # path, relative to <dir> or absolute
   "units": "norm",                                        # "norm" = boxes are 0-1000 of the image width/height, "px" = pixels
   "groups": [ {"name": "T", "box": [x0,y0,x1,y1]}, ... ], # ONE letter (name = the letter) or ONE word/phrase per group
-  "bars":   2 }                                           # number of decorative bars (0 = none)
+  "bars":   2,                                            # number of decorative bars (0 = none)
+  "objects": [ {"name":"o01_lamp","label":"lamp","box":[...],"motion":"swing","character":false} ],  # anything that is not lettering
+  "camera": {"move":"push-in","amount":1}, "overlays": [{"type":"sparkles","intensity":0.6}] }  # passed on to letters_alive.py
+Letters are found by colour (face + dark sides); other objects are cut out with GrabCut inside their box.
 Everything runs on the CPU with numpy + OpenCV.
 """
 import json
@@ -34,16 +37,18 @@ def load(job):
     if k < 1.0:
         im = cv2.resize(im, (round(W0 * k), round(H0 * k)), interpolation=cv2.INTER_AREA)
     H, W = im.shape[:2]
-    groups = []
-    for g in spec["groups"]:
-        x0, y0, x1, y1 = g["box"]
+    def conv(box):
+        x0, y0, x1, y1 = box
         if spec.get("units", "norm") == "norm":
             x0, x1 = x0 / 1000.0 * W, x1 / 1000.0 * W
             y0, y1 = y0 / 1000.0 * H, y1 / 1000.0 * H
         else:
             x0, x1, y0, y1 = x0 * k, x1 * k, y0 * k, y1 * k
-        groups.append(dict(g, box=[max(0, int(x0)), max(0, int(y0)), min(W, int(x1)), min(H, int(y1))]))
-    spec = dict(spec, groups=groups)
+        return [max(0, int(x0)), max(0, int(y0)), min(W, int(x1)), min(H, int(y1))]
+
+    groups = [dict(g, box=conv(g["box"])) for g in spec.get("groups", [])]
+    objects = [dict(o, box=conv(o["box"])) for o in spec.get("objects", [])]
+    spec = dict(spec, groups=groups, objects=objects)
     return spec, im
 
 
@@ -160,6 +165,57 @@ def split_touching(mask):
     return [mask & (near == k) for k in range(1, n)]
 
 
+def cut_object(im, box):
+    """Cut one object out of the photo: GrabCut inside its box (a little bigger). Falls back to an ellipse if it fails."""
+    H, W = im.shape[:2]
+    bx0, by0, bx1, by1 = box
+    bw, bh = bx1 - bx0, by1 - by0
+    mx, my = int(bw * 0.08) + 2, int(bh * 0.08) + 2
+    x0, y0, x1, y1 = max(0, bx0 - mx), max(0, by0 - my), min(W, bx1 + mx), min(H, by1 + my)
+    crop = im[y0:y1, x0:x1]
+    full = np.zeros((H, W), bool)
+    rect = (bx0 - x0, by0 - y0, max(2, bw), max(2, bh))
+    try:
+        mask = np.zeros(crop.shape[:2], np.uint8)
+        bgd, fgd = np.zeros((1, 65), np.float64), np.zeros((1, 65), np.float64)
+        cv2.grabCut(crop, mask, rect, bgd, fgd, 5, cv2.GC_INIT_WITH_RECT)
+        m = ((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD)).astype(np.uint8)
+        n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+        if n > 1:
+            m = (lab == 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))).astype(np.uint8)
+        cnts, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        m = np.zeros_like(m)
+        cv2.drawContours(m, cnts, -1, 1, -1)  # fill holes
+        ok = 0.10 * bw * bh < m.sum() < 0.97 * bw * bh
+    except cv2.error:
+        ok = False
+    if not ok:
+        print("object cut-out fell back to an ellipse")
+        m = np.zeros(crop.shape[:2], np.uint8)
+        cv2.ellipse(m, (rect[0] + rect[2] // 2, rect[1] + rect[3] // 2), (rect[2] // 2, rect[3] // 2), 0, 0, 360, 1, -1)
+    full[y0:y1, x0:x1] = m.astype(bool)
+    return full
+
+
+def fill_generic(im, cover):
+    """Paint over the places objects left (any background): smooth inpainting plus matching grain."""
+    H, W = im.shape[:2]
+    c8 = cv2.dilate(cover.astype(np.uint8) * 255, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
+    sc = 3
+    small = cv2.resize(im, (W // sc, H // sc), interpolation=cv2.INTER_AREA)
+    ms = cv2.dilate(cv2.resize(c8, (W // sc, H // sc), interpolation=cv2.INTER_NEAREST), np.ones((3, 3), np.uint8))
+    fill = cv2.inpaint(small, ms, 6, cv2.INPAINT_TELEA)
+    fill = cv2.GaussianBlur(cv2.resize(fill, (W, H), interpolation=cv2.INTER_CUBIC), (0, 0), 2)
+    ring = cv2.dilate(c8, np.ones((41, 41), np.uint8)) > 0
+    ring &= c8 == 0
+    resid = im.astype(np.float32) - cv2.GaussianBlur(im, (0, 0), 3).astype(np.float32)
+    grain = float(resid[ring].std()) if ring.sum() > 500 else 2.0
+    noise = np.random.RandomState(2).normal(0, grain, (H, W, 1)).astype(np.float32)
+    fill = np.clip(fill.astype(np.float32) + noise, 0, 255)
+    soft = cv2.GaussianBlur(c8, (0, 0), 2.0).astype(np.float32)[..., None] / 255.0
+    return (im.astype(np.float32) * (1 - soft) + fill * soft).astype(np.uint8)
+
+
 def make_plate(im, cover, rough):
     """Remove the sign: fill the covered pixels with the surrounding wall (smooth fill + matching grain)."""
     H, W = im.shape[:2]
@@ -211,23 +267,32 @@ def main():
     out = os.path.join(job, "cut")
     os.makedirs(os.path.join(out, "sprites"), exist_ok=True)
     cv2.imwrite(os.path.join(out, "photo.png"), im)  # the (possibly resized) photo everything else is measured on
-    max_h = max(g["box"][3] - g["box"][1] for g in spec["groups"])
-    kinds = {g["name"]: g.get("kind") or ("letter" if len(g["name"]) == 1 and (g["box"][3] - g["box"][1]) >= 0.5 * max_h else "word") for g in spec["groups"]}
+    groups, objects = spec["groups"], spec["objects"]
+    kinds = {}
+    if groups:
+        max_h = max(g["box"][3] - g["box"][1] for g in groups)
+        kinds = {g["name"]: g.get("kind") or ("letter" if len(g["name"]) == 1 and (g["box"][3] - g["box"][1]) >= 0.5 * max_h else "word") for g in groups}
 
-    gmap, bars, roi = segment(im, spec)
-    items = []
-    for i, g in enumerate(spec["groups"]):
-        m = gmap == i + 1
-        keep = np.zeros_like(m)
-        b = g["box"]
-        keep[max(0, b[1] - 18):b[3] + 18, max(0, b[0] - 18):b[2] + 18] = True
-        items.append((g["name"], m & keep))
-    for bi, b in enumerate(bars):
-        items.append((f"bar{bi + 1}", b))
+    roi = (0, 0, W, H)
+    items = []  # (name, mask, extra fields)
+    if groups:
+        gmap, bars, roi = segment(im, spec)
+        for i, g in enumerate(groups):
+            m = gmap == i + 1
+            keep = np.zeros_like(m)
+            b = g["box"]
+            keep[max(0, b[1] - 18):b[3] + 18, max(0, b[0] - 18):b[2] + 18] = True
+            items.append((g["name"], m & keep, {"kind": kinds[g["name"]]}))
+        for bi, b in enumerate(bars):
+            items.append((f"bar{bi + 1}", b, {"kind": "bar"}))
+    for o in objects:
+        items.append((o["name"], cut_object(im, o["box"]), {"kind": "object", "motion": o.get("motion", "float"), "character": bool(o.get("character", False)),
+                                                           "label": o.get("label", "")}))
 
-    cover = np.zeros((H, W), bool)
+    letters_cover = np.zeros((H, W), bool)
+    objects_cover = np.zeros((H, W), bool)
     sprites = []
-    for name, m in items:
+    for name, m, extra in items:
         if m.sum() < 30:
             print("skip (empty):", name)
             continue
@@ -239,28 +304,33 @@ def main():
         x1, y1 = min(W, xs.max() + pad + 1), min(H, ys.max() + pad + 1)
         rgba = np.dstack([im[y0:y1, x0:x1], (a[y0:y1, x0:x1] * 255).astype(np.uint8)])
         cv2.imwrite(os.path.join(out, "sprites", name + ".png"), rgba)
-        sprites.append({"name": name, "kind": "bar" if name.startswith("bar") and name not in kinds else kinds.get(name, "word"),
-                        "x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0),
-                        "cx": float(xs.mean()), "cy": float(ys.mean())})
-        cover |= m8.astype(bool)
+        sprites.append(dict({"name": name, "x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0), "cx": float(xs.mean()), "cy": float(ys.mean())}, **extra))
+        if extra["kind"] == "object":
+            objects_cover |= m8.astype(bool)
+        else:
+            letters_cover |= m8.astype(bool)
 
-    # grain level of the wall, measured on wall pixels outside the sign
-    hsv = cv2.cvtColor(im, cv2.COLOR_BGR2HSV)
-    wall = (hsv[..., 1] < 25) & (hsv[..., 2] > 135) & (hsv[..., 2] < 185) & ~cv2.dilate(cover.astype(np.uint8), np.ones((25, 25), np.uint8)).astype(bool)
-    wall[:roi[1], :] = False
-    wall[roi[3]:, :] = False
-    resid = im.astype(np.float32) - cv2.GaussianBlur(im, (0, 0), 3).astype(np.float32)
-    rough = float(resid[wall].std()) if wall.sum() > 1000 else 2.0
-    print("wall grain:", round(rough, 2))
-
-    plate, cover_u8 = make_plate(im, cover, rough)
+    plate = im.copy()
+    if letters_cover.any():
+        # grain level of the wall, measured on wall pixels outside the sign
+        hsv = cv2.cvtColor(im, cv2.COLOR_BGR2HSV)
+        wall = (hsv[..., 1] < 25) & (hsv[..., 2] > 135) & (hsv[..., 2] < 185) & ~cv2.dilate(letters_cover.astype(np.uint8), np.ones((25, 25), np.uint8)).astype(bool)
+        wall[:roi[1], :] = False
+        wall[roi[3]:, :] = False
+        resid = im.astype(np.float32) - cv2.GaussianBlur(im, (0, 0), 3).astype(np.float32)
+        rough = float(resid[wall].std()) if wall.sum() > 1000 else 2.0
+        print("wall grain:", round(rough, 2))
+        plate, _ = make_plate(im, letters_cover, rough)
+    if objects_cover.any():
+        plate = fill_generic(plate, objects_cover)
     cv2.imwrite(os.path.join(out, "plate.png"), plate)
-    json.dump({"width": W, "height": H, "sprites": sprites}, open(os.path.join(out, "sprites.json"), "w"), indent=1)
+    plan = {k: spec[k] for k in ("camera", "overlays", "effect") if k in spec}
+    json.dump({"width": W, "height": H, "sprites": sprites, "plan": plan}, open(os.path.join(out, "sprites.json"), "w"), indent=1)
 
     dbg = im.copy()
     for sp in sprites:
         cv2.rectangle(dbg, (sp["x"], sp["y"]), (sp["x"] + sp["w"], sp["y"] + sp["h"]), (0, 0, 255), 2)
-        cv2.putText(dbg, sp["name"], (sp["x"], sp["y"] - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+        cv2.putText(dbg, sp.get("label") or sp["name"], (sp["x"], sp["y"] - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
     cv2.imwrite(os.path.join(out, "debug.png"), dbg[roi[1]:roi[3], roi[0]:roi[2]])
     print("sprites:", len(sprites))
 

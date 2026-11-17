@@ -13,7 +13,7 @@ You describe the video  ->  Claude writes the script (video.json)  ->  the studi
 3. Check the storyboard. Fix any narration words directly, or type what you want changed. 
 4. Click **Make the video** (1 to 3 minutes). Download it.
 
-**Photo of a sign or logo?** Upload it and say what you want ("make the letters of the logo come alive"). The letters are cut out of your photo and animated (cartoon characters with eyes, arms and legs, or just bouncing letters), then the real photo returns. It runs on the CPU, no graphics card needed (about 3 to 5 minutes for 10 seconds).
+**Want to animate a photo?** On the home page click **Animate a photo**, choose the photo and write what you want in your own words and language ("make the letters of the logo come alive", "add falling snow and make the lamps swing"). Claude plans the motion; letters and objects are cut out of your photo and moved (cartoon characters with eyes, arms and legs, bouncing, swinging, floating...), with optional camera moves and effects (sparkles, snow, rain, confetti, hearts, bubbles). Nothing new is invented, and the real photo returns at the end. It runs on the CPU, no graphics card needed (about 3 to 6 minutes). The same thing from the command line: `node studio/cli.mjs animate photo.jpg "what should happen"`.
 
 Your videos are saved on this PC in the `jobs` folder. Nothing is uploaded anywhere except your request to Claude.
 
