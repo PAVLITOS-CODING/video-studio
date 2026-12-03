@@ -79,7 +79,7 @@ a { color: inherit; }
 .pill[hidden] { display: none; }
 .pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); animation: blink 1.1s infinite; }
 .wrap { flex: 1; overflow-y: auto; padding: 8px 30px 40px; scroll-behavior: smooth; scroll-padding-bottom: 130px; }
-.wrap > * { max-width: 1060px; margin-left: auto; margin-right: auto; animation: rise 0.45s both; }
+.wrap > * { max-width: 1060px; margin-left: auto; margin-right: auto; animation: rise 0.45s backwards; }
 .wrap > .room { max-width: 1260px; }
 
 h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.03em; font-weight: 800; }
@@ -233,7 +233,7 @@ video { width: 100%; border-radius: 18px; background: #000; max-height: 68vh; }
 .scene .badge { position: absolute; left: 10px; top: 10px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background: rgba(3, 6, 10, 0.78); color: var(--sky); border: 1px solid var(--line2); border-radius: 999px; padding: 3px 11px; }
 .scene .b { padding: 10px 12px 12px; }
 .scene textarea { min-height: 76px; font-size: 13.5px; }
-.dock { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: center; margin-top: 22px; padding: 10px; border-radius: 28px; background: rgba(6, 11, 17, 0.82); backdrop-filter: blur(16px); border: 1px solid var(--line2); box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.4); }
+.dock { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: center; margin-top: 22px; padding: 10px; border-radius: 28px; background: #070d14; border: 1px solid var(--line2); box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.4); }
 .dock-chat { flex: 1; position: relative; }
 .dock-chat input { padding: 12px 56px 12px 18px; border-radius: 999px; }
 .dock-chat .send { position: absolute; right: 5px; top: 4px; }
