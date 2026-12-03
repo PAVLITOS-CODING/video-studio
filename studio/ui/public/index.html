@@ -3,21 +3,37 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#04070b" />
   <title>xFlow Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23071019'/%3E%3Cpath d='M8 9c6 0 10 14 16 14' stroke='%23BAD7F6' stroke-width='3.2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M8 23c6 0 10-14 16-14' stroke='%235CA7CA' stroke-width='3.2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="shell">
-    <aside class="side">
-      <a href="#" class="brand" id="home-link"><span class="mark">xF</span><span><b>xFlow</b><small>Video Studio</small></span></a>
-      <button class="btn" id="side-new">＋ New video</button>
-      <div class="side-h">Projects</div>
-      <nav id="side-jobs"></nav>
-      <div class="side-foot" id="side-foot"></div>
-    </aside>
-    <div class="main">
-      <header class="topbar"><div class="crumb" id="crumb"></div><div id="busy-pill" class="pill" hidden>Working…</div></header>
-      <main id="app" class="wrap"></main>
+  <div class="stage">
+    <div class="shell">
+      <aside class="side">
+        <a href="#" class="brand" id="home-link" title="xFlow Studio">
+          <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
+            <defs>
+              <linearGradient id="xf1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#BAD7F6"/><stop offset="1" stop-color="#5CA7CA"/></linearGradient>
+              <linearGradient id="xf2" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7C8CFF"/><stop offset="1" stop-color="#BAD7F6"/></linearGradient>
+            </defs>
+            <rect width="32" height="32" rx="10" fill="#0a131d"/>
+            <path d="M8 9c6 0 10 14 16 14" stroke="url(#xf1)" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+            <path d="M8 23c6 0 10-14 16-14" stroke="url(#xf2)" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+          </svg>
+        </a>
+        <nav id="side-nav"></nav>
+        <div class="side-foot" id="side-foot"></div>
+      </aside>
+      <div class="main">
+        <header class="topbar">
+          <div class="wordmark"><b>xFlow</b><span>Video Studio</span></div>
+          <div class="crumb" id="crumb"></div>
+          <div id="busy-pill" class="pill" hidden><i></i>Working</div>
+        </header>
+        <main id="app" class="wrap"></main>
+      </div>
     </div>
   </div>
   <div id="toast" class="toast" hidden></div>

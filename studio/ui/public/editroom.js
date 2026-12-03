@@ -3,7 +3,7 @@
 // It is a picture of the real work, not a second editor: clip lengths and cut points come from the real script,
 // and the voice / render progress comes from the real job. The cursors' movements are choreography.
 
-const COLORS = { Claude: "#ff8a3d", Cutter: "#3ddbd9", Voice: "#5bd68a", Mixer: "#ff5d9e" };
+const COLORS = { Claude: "#7cc4ff", Cutter: "#ffb454", Voice: "#5be3a8", Mixer: "#c79bff" };
 const LANES = ["V1", "T1", "A1", "A2"];
 const LANE_H = 46;
 const RULER_H = 24;

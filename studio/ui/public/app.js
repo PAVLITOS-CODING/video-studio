@@ -1,4 +1,4 @@
-// Video Studio front-end: plain JS, no build step.
+// xFlow Studio front-end: plain JS, no build step.
 import { EditRoom } from "./editroom.js";
 
 const $app = document.getElementById("app");
@@ -23,9 +23,34 @@ const fmtTime = (s) => {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 };
 
+// line icons (24px grid, drawn with the current text colour)
+const ICON = {
+  sparkle: '<path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  folder: '<path d="M3 7.5A2.5 2.5 0 015.5 5H9l2 2.2h7.5A2.5 2.5 0 0121 9.7v7.8a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 17.5z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  clip: '<path d="M20.5 11.5l-8.2 8.2a4.6 4.6 0 01-6.5-6.5l8.6-8.6a3 3 0 014.3 4.3l-8.6 8.6a1.5 1.5 0 01-2.2-2.2l7.9-7.9"/>',
+  sliders: '<path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.4"/><circle cx="9" cy="17" r="2.4"/>',
+  up: '<path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/>',
+  film: '<rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M8 4v16M16 4v16M3 9h5M16 9h5M3 15h5M16 15h5"/>',
+  doc: '<path d="M7 3h7l5 5v11a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  play: '<path d="M8 5.5v13l11-6.5z"/>',
+  timeline: '<path d="M4 7h16M4 12h9M4 17h13"/><circle cx="17" cy="12" r="2"/>',
+  edit: '<path d="M4 20h4L19 9a2.5 2.5 0 00-3.5-3.5L4 16z"/>',
+  trash: '<path d="M5 7h14M10 11v6M14 11v6M6.5 7l1 12h9l1-12M9.5 7V4.5h5V7"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/>',
+  home: '<path d="M4 11l8-7 8 7v8a1.5 1.5 0 01-1.5 1.5H15v-5.5H9v5.5H5.5A1.5 1.5 0 014 19z"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  chev: '<path d="M7 10l5 5 5-5"/>',
+};
+const ico = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
+
+const toTop = () => document.querySelector(".wrap")?.scrollTo(0, 0);
 let state = { checks: [], voices: {}, jobs: [], busy: null };
 let timer = null;
 let current = null; // job id on screen
+let page = "create"; // create | projects | job
 let renderKey = "";
 let showReviewInDone = false;
 let room = null; // the live edit room, kept while a video is being made
@@ -34,29 +59,28 @@ function leaveRoom() {
   room?.destroy();
   room = null;
 }
-const setCrumb = (t) => (document.getElementById("crumb").innerHTML = `xFlow / Projects${t ? ` / <b>${esc(t)}</b>` : ""}`);
+const setCrumb = (t) => (document.getElementById("crumb").innerHTML = t ? `<span>${esc(t)}</span>` : "");
 const dotOf = (st) => (["writing", "previewing", "building"].includes(st) ? "live" : st === "done" ? "done" : st === "review" ? "review" : st === "error" ? "error" : "");
 function renderSide() {
-  const nav = document.getElementById("side-jobs");
-  nav.innerHTML = state.jobs.slice(0, 14).map((j) => `<a class="sj ${j.id === current ? "on" : ""}" data-id="${esc(j.id)}"><i class="${dotOf(j.status)}"></i><span>${esc(j.title)}</span></a>`).join("") || '<span class="muted" style="padding:6px 10px;font-size:13px">No projects yet</span>';
-  nav.querySelectorAll(".sj").forEach((el) => (el.onclick = () => openJob(el.dataset.id)));
+  const nav = document.getElementById("side-nav");
+  const recents = state.jobs.slice(0, 5).map((j) => `<a class="rj ${dotOf(j.status)} ${page === "job" && j.id === current ? "on" : ""}" data-id="${esc(j.id)}" title="${esc(j.title)}"><span>${esc((j.title || "?").trim().charAt(0).toUpperCase())}</span></a>`).join("");
+  nav.innerHTML = `
+    <a class="ni ${page === "create" ? "on" : ""}" data-go="create" title="Create">${ico("sparkle", 22)}<em>Create</em></a>
+    <a class="ni ${page === "projects" ? "on" : ""}" data-go="projects" title="Projects">${ico("folder", 22)}<em>Projects</em></a>
+    ${recents ? `<div class="sep"></div><div class="recents">${recents}</div>` : ""}`;
+  nav.querySelectorAll("[data-go]").forEach((el) => (el.onclick = () => (el.dataset.go === "create" ? showForm() : showProjects())));
+  nav.querySelectorAll(".rj").forEach((el) => (el.onclick = () => openJob(el.dataset.id)));
   const ok = state.checks.filter((c) => c.ok).length;
-  document.getElementById("side-foot").innerHTML = `<div class="${ok === state.checks.length ? "ok" : "no"}">● Engine ${ok === state.checks.length ? "ready" : `needs setup (${state.checks.length - ok})`}</div><div class="${state.editor ? "ok" : "no"}">● xFlow editor ${state.editor ? "installed" : "not installed"}</div>`;
+  const engine = ok === state.checks.length;
+  document.getElementById("side-foot").innerHTML = `<span class="sd ${engine ? "ok" : "no"}" title="${engine ? "Video engine ready" : `Engine needs setup (${state.checks.length - ok})`}"></span><span class="sd ${state.editor ? "ok" : "no"}" title="${state.editor ? "xFlow timeline editor installed" : "xFlow timeline editor not installed"}"></span>`;
 }
 
-const KINDS = {
-  explainer: { name: "Explainer", desc: "Explain a product or idea (widescreen)", format: "16:9" },
-  tutorial: { name: "How-to tutorial", desc: "Show steps, use your screenshots (widescreen)", format: "16:9" },
-  short: { name: "Short vertical clip", desc: "Reels, TikTok, Shorts (9:16)", format: "9:16" },
-  square: { name: "Square post", desc: "Instagram or LinkedIn feed (1:1)", format: "1:1" },
-};
 const THEMES = {
   "warm-light": { name: "Warm and friendly", bg: "linear-gradient(135deg,#fff8f1,#ffedd9)", ink: "#1c1538", accent: "#ff6a1f" },
   night: { name: "Dark and techy", bg: "linear-gradient(135deg,#0b0620,#1a0f45)", ink: "#f6f3ff", accent: "#ff8c4a" },
   "clean-blue": { name: "Clean and corporate", bg: "linear-gradient(135deg,#f5f9fd,#e4eef9)", ink: "#0f2540", accent: "#2563eb" },
 };
 
-// ---------------------------------------------------------------- home
 async function refreshStatus() {
   try {
     state = await api("/api/status");
@@ -65,89 +89,99 @@ async function refreshStatus() {
   renderSide();
 }
 
-async function showHome() {
+// ---------------------------------------------------------------- projects
+const STATUS_LABEL = { writing: "Writing…", previewing: "Drawing…", review: "Ready to review", building: "Making video…", done: "Finished", error: "Problem" };
+function jobCard(j) {
+  const label = STATUS_LABEL[j.status] ?? j.status;
+  return `<div class="job" data-id="${esc(j.id)}"><div class="im">${j.thumb ? `<img src="/files/${esc(j.id)}/output/${esc(j.thumb)}">` : `<span>${ico("film", 28)}</span>`}<b class="st ${dotOf(j.status)}">${label}</b></div><div class="tx">${esc(j.title)}</div></div>`;
+}
+const wireCards = () => document.querySelectorAll(".job").forEach((el) => (el.onclick = () => openJob(el.dataset.id)));
+
+async function showProjects() {
   leaveRoom();
   current = null;
+  page = "projects";
+  toTop();
   clearTimeout(timer);
   location.hash = "";
   await refreshStatus();
-  setCrumb("");
-  const missing = state.checks.filter((c) => !c.ok);
+  setCrumb("Projects");
   $app.innerHTML = `
-    ${missing.length ? `<div class="banner bad"><b>Setup needed on this PC:</b><br>${missing.map((c) => `• ${esc(c.label)}: ${esc(c.fix)}`).join("<br>")}</div>` : ""}
-    <div class="actions" style="justify-content:space-between;align-items:flex-start;margin:0 0 22px">
-      <div><h1>Projects</h1><p class="lead" style="margin:0">Add your photos and videos, say what you want, and watch xFlow edit it: script, cuts, voice, music, captions, animation.</p></div>
-      <button class="btn" id="new">＋ New video</button></div>
-    ${state.jobs.length ? `<div class="jobs">${state.jobs.map((j) => jobCard(j)).join("")}</div>` : `<div class="empty"><h2>No projects yet</h2><p>Press “New video” to start.</p></div>`}`;
+    <div class="pagehead"><div><h1>Projects</h1><p class="lead">Everything you have made with xFlow.</p></div><button class="btn" id="new">${ico("plus", 18)} New video</button></div>
+    ${state.jobs.length ? `<div class="jobs">${state.jobs.map(jobCard).join("")}</div>` : `<div class="empty"><div class="orb small"><i></i></div><h2>No projects yet</h2><p>Press “New video” and drop in a few photos.</p></div>`}`;
   document.getElementById("new").onclick = showForm;
-  document.querySelectorAll(".job").forEach((el) => (el.onclick = () => openJob(el.dataset.id)));
+  wireCards();
 }
 
-function jobCard(j) {
-  const label = { writing: "Writing…", previewing: "Drawing…", review: "Ready to review", building: "Making video…", done: "Finished", error: "Problem" }[j.status] ?? j.status;
-  // (animation jobs use the same cards)
-  return `<div class="job" data-id="${esc(j.id)}"><div class="im">${j.thumb ? `<img src="/files/${esc(j.id)}/output/${esc(j.thumb)}">` : label}</div><div class="tx">${esc(j.title)}<small>${label}</small></div></div>`;
-}
-
-// ---------------------------------------------------------------- one screen for every new video
+// ---------------------------------------------------------------- create: one prompt box for every new video
 // The person drops any number of photos, videos and music; each file is sent to the server as soon as it is chosen
-// (streamed, so large videos are fine) into a "draft" job. "Create" then sends the wishes and starts the script.
+// (streamed, so large videos are fine) into a "draft" job. The send button then sends the wishes and starts the script.
 const form = { length: 0, format: "auto", theme: "night", voice: "af_heart", draft: null, items: [], uploading: false, animate: false };
-const FORMAT_CHOICES = [["auto", "Automatic"], ["16:9", "Widescreen"], ["9:16", "Vertical"], ["1:1", "Square"]];
+const FORMAT_CHOICES = [["auto", "Automatic"], ["16:9", "Widescreen 16:9"], ["9:16", "Vertical 9:16"], ["1:1", "Square 1:1"]];
 const LENGTH_CHOICES = [[0, "Automatic"], [30, "30 seconds"], [60, "1 minute"], [120, "2 minutes"]];
-const WISH_EXAMPLES = [
-  "Make a short promo from these photos and clips",
-  "Explain how my product works, using my pictures",
-  "Make the letters of my logo come alive like cartoon characters",
-  "Add falling snow and sparkles to my photo, with a slow zoom in",
+const IDEAS = [
+  { icon: "film", title: "Promo from my photos", text: "Turn my photos and clips into a short promo with voice and music.", wish: "Make a short promo from these photos and clips, friendly tone." },
+  { icon: "doc", title: "Explain my product", text: "A clear explainer that uses my screenshots and pictures.", wish: "Explain how my product works, using my pictures." },
+  { icon: "sparkle", title: "Bring my logo to life", text: "Letters and objects in a photo come alive, like cartoon characters.", wish: "Make the letters of my logo come alive like cartoon characters.", animate: true },
 ];
 const KIND_OF = (f) => (/^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name) ? "video" : /^audio\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg)$/i.test(f.name) ? "audio" : /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name) ? "image" : null);
-const fmtMB = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1024 ** 2))} MB`);
 
-function showForm() {
+async function showForm() {
   leaveRoom();
   current = null;
+  page = "create";
+  toTop();
   clearTimeout(timer);
   location.hash = "";
-  setCrumb("New video");
-  renderSide();
   if (form.draft) api(`/api/jobs/${form.draft}/delete`, {}).catch(() => {}); // an earlier unfinished draft
   Object.assign(form, { draft: null, items: [], uploading: false });
+  await refreshStatus();
+  setCrumb("");
+  const missing = state.checks.filter((c) => !c.ok);
   const voiceOpts = Object.entries(state.voices).map(([k, v]) => `<option value="${k}" ${k === form.voice ? "selected" : ""}>${esc(v)}</option>`).join("");
-  const chips = (id, list, cur) => `<div class="chips" id="${id}">${list.map(([k, t]) => `<div class="chip ${String(k) === String(cur) ? "on" : ""}" data-k="${k}">${t}</div>`).join("")}</div>`;
+  const seg = (id, list, cur) => `<div class="seg" id="${id}">${list.map(([k, t]) => `<button type="button" class="sg ${String(k) === String(cur) ? "on" : ""}" data-k="${k}"><span class="tick">${ico("check", 13)}</span>${t}</button>`).join("")}</div>`;
+  const recent = state.jobs.slice(0, 4);
   $app.innerHTML = `
-    <h1>New video</h1>
-    <p class="lead">Add your photos, videos and music (as many as you like), say what you want, and we make it. Photos can be animated too.</p>
+    ${missing.length ? `<div class="banner bad"><b>Setup needed on this PC:</b><br>${missing.map((c) => `• ${esc(c.label)}: ${esc(c.fix)}`).join("<br>")}</div>` : ""}
+    <section class="hero">
+      <div class="orb" id="orb"><i></i></div>
+      <h1 class="greet"><span>Ready when you are</span>What shall we make today?</h1>
+      <p class="sub">Drop in photos, videos or music, say what you want, and watch xFlow cut it together.</p>
 
-    <div class="card"><h2><span class="num">1</span>Your photos, videos and music <span class="muted">(optional)</span></h2>
-      <p class="hint">Photos (PNG, JPG), videos (MP4, MOV, WebM) and music (MP3, WAV, M4A). They appear in the video in this order; use the arrows to change it.</p>
-      <div class="drop" id="drop">Click to choose files, or drag them here<input type="file" id="pics" multiple hidden accept="image/png,image/jpeg,image/webp,video/*,audio/*,.mkv,.mov"></div>
-      <div class="tiles" id="tiles"></div>
-    </div>
+      <div class="composer" id="composer">
+        <div class="comp-hint">${ico("sparkle", 14)} Any number of photos, videos and music. Drag them in or press “Add files”.</div>
+        <div class="comp-in">
+          <div class="tiles" id="tiles"></div>
+          <textarea id="about" rows="2" placeholder="Describe your video… for example: a 30 second promo for my coffee shop, end with our opening hours"></textarea>
+          <div class="comp-bar">
+            <button type="button" class="pill" id="addf">${ico("clip", 16)} Add files</button>
+            <button type="button" class="pill tog ${form.animate ? "on" : ""}" id="animtog" title="Letters, logos and objects in your photos move">${ico("sparkle", 16)} Animate photos</button>
+            <button type="button" class="pill" id="optbtn" aria-expanded="false">${ico("sliders", 16)} Options</button>
+            <span class="grow"></span>
+            <button type="button" class="send" id="go" title="Create my video">${ico("up", 20)}</button>
+          </div>
+          <input type="file" id="pics" multiple hidden accept="image/png,image/jpeg,image/webp,video/*,audio/*,.mkv,.mov">
+        </div>
+      </div>
 
-    <div class="card"><h2><span class="num">2</span>What do you want?</h2>
-      <p class="hint">Write it like you would tell a friend, in any language. If you only added files, you can leave this empty and we make a tasteful showcase.</p>
-      <textarea id="about" placeholder="Example: A 30 second promo for my coffee shop. Show the photos, end with our opening hours."></textarea>
-      <div class="chips" id="ex" style="margin-top:12px">${WISH_EXAMPLES.map((x, i) => `<div class="chip" data-i="${i}">${esc(x)}</div>`).join("")}</div>
-      <label class="check"><input type="checkbox" id="animate" ${form.animate ? "checked" : ""}> Make my photos come alive (lettering, logos and objects move)</label>
-    </div>
+      <div class="drawer" id="drawer" hidden>
+        <div class="dgrid">
+          <div><h3>Format</h3>${seg("fmt", FORMAT_CHOICES, form.format)}</div>
+          <div><h3>Length</h3>${seg("len", LENGTH_CHOICES, form.length)}</div>
+          <div class="wide"><h3>Look</h3><div class="looks" id="themes">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="look ${k === form.theme ? "on" : ""}" data-t="${k}"><div class="swatch" style="background:${t.bg}"><i style="width:44px;background:${t.ink}"></i><i style="width:22px;background:${t.accent}"></i></div><b>${t.name}</b></button>`).join("")}</div></div>
+          <div><h3>Narrator voice</h3><select id="voice">${voiceOpts}</select></div>
+          <div><h3>Brand name</h3><input type="text" id="brandName" placeholder="Example: Northwind Coffee"></div>
+          <div><h3>Brand colour</h3><div class="colour"><input type="color" id="accent" value="#5ca7ca"><label><input type="checkbox" id="useAccent"> Use this colour</label></div></div>
+          <div><h3>Who will watch it?</h3><input type="text" id="audience" placeholder="Optional"></div>
+          <div><h3>What should viewers do?</h3><input type="text" id="goal" placeholder="Optional"></div>
+          <div class="wide"><h3>Anything else?</h3><textarea id="notes" placeholder="Example: friendly tone, mention the 30-day guarantee"></textarea></div>
+          <p class="hint wide">To use a logo, add it as a photo and press “Logo” on its tile.</p>
+        </div>
+      </div>
 
-    <details class="card opts"><summary><b>Options</b> <span class="muted">shape, length, look, voice, brand</span></summary>
-      <label>Shape</label>${chips("fmt", FORMAT_CHOICES, form.format)}
-      <label>How long?</label>${chips("len", LENGTH_CHOICES, form.length)}
-      <label>Look</label>
-      <div class="choices" id="themes">${Object.entries(THEMES).map(([k, t]) => `<div class="choice ${k === form.theme ? "on" : ""}" data-t="${k}"><div class="swatch" style="background:${t.bg}"><i style="width:44px;background:${t.ink}"></i><i style="width:22px;background:${t.accent}"></i></div><b>${t.name}</b></div>`).join("")}</div>
-      <label>Narrator voice</label><select id="voice">${voiceOpts}</select>
-      <div class="row"><div><label>Brand or company name</label><input type="text" id="brandName" placeholder="Example: Northwind Coffee"></div>
-      <div><label>Main brand colour</label><input type="color" id="accent" value="#ff6a1f" style="height:48px;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:4px"><label style="font-weight:400"><input type="checkbox" id="useAccent"> Use this colour</label></div></div>
-      <p class="hint" style="margin-top:12px">To use a logo, add it above and press "Use as logo" on its tile.</p>
-      <div class="row"><div><label>Who will watch it? <span class="muted">(optional)</span></label><input type="text" id="audience"></div>
-      <div><label>What should viewers do afterwards? <span class="muted">(optional)</span></label><input type="text" id="goal"></div></div>
-      <label>Anything else? <span class="muted">(optional)</span></label><textarea id="notes" style="min-height:70px" placeholder="Example: friendly tone, mention the 30-day guarantee"></textarea>
-    </details>
-
-    <div class="actions"><button class="btn" id="go">Create my video</button><button class="btn ghost" id="cancel">Cancel</button></div>
-    <p class="muted">Creating the script and storyboard takes about a minute. Nothing is rendered until you approve it.</p>`;
+      <div class="ideas">${IDEAS.map((d, i) => `<button type="button" class="idea" data-i="${i}"><span class="ii">${ico(d.icon, 20)}</span><b>${d.title}</b><span>${d.text}</span></button>`).join("")}</div>
+    </section>
+    ${recent.length ? `<section class="recent"><div class="pagehead"><h2>Recent projects</h2><a class="more" id="seeall">See all ${ico("chev", 14)}</a></div><div class="jobs">${recent.map(jobCard).join("")}</div></section>` : ""}`;
 
   const pick = (id, key, cast) =>
     document.querySelectorAll(`#${id} > *`).forEach((el) => (el.onclick = () => {
@@ -158,22 +192,44 @@ function showForm() {
   pick("len", "length", Number);
   pick("themes", "theme", String);
   document.getElementById("voice").onchange = (e) => (form.voice = e.target.value);
-  document.getElementById("animate").onchange = (e) => (form.animate = e.target.checked);
   const about = document.getElementById("about");
-  document.querySelectorAll("#ex .chip").forEach((c) => (c.onclick = () => {
-    about.value = WISH_EXAMPLES[Number(c.dataset.i)];
-    if (/come alive|snow/i.test(about.value)) document.getElementById("animate").checked = form.animate = true;
+  const animtog = document.getElementById("animtog");
+  const setAnimate = (on) => ((form.animate = on), animtog.classList.toggle("on", on));
+  animtog.onclick = () => setAnimate(!form.animate);
+  document.getElementById("optbtn").onclick = (e) => {
+    const d = document.getElementById("drawer");
+    d.hidden = !d.hidden;
+    e.currentTarget.classList.toggle("on", !d.hidden);
+    e.currentTarget.setAttribute("aria-expanded", String(!d.hidden));
+  };
+  document.querySelectorAll(".idea").forEach((c) => (c.onclick = () => {
+    const d = IDEAS[Number(c.dataset.i)];
+    about.value = d.wish;
+    setAnimate(Boolean(d.animate));
+    about.focus();
   }));
+  about.oninput = () => {
+    about.style.height = "auto";
+    about.style.height = `${Math.min(220, about.scrollHeight)}px`;
+  };
+  about.onkeydown = (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submitForm();
+  };
 
-  const drop = document.getElementById("drop");
+  const comp = document.getElementById("composer");
   const pics = document.getElementById("pics");
-  drop.onclick = () => pics.click();
-  drop.ondragover = (e) => (e.preventDefault(), drop.classList.add("over"));
-  drop.ondragleave = () => drop.classList.remove("over");
-  drop.ondrop = (e) => (e.preventDefault(), drop.classList.remove("over"), addFiles(e.dataTransfer.files));
+  document.getElementById("addf").onclick = () => pics.click();
+  let depth = 0;
+  comp.ondragenter = (e) => (e.preventDefault(), depth++, comp.classList.add("over"));
+  comp.ondragover = (e) => e.preventDefault();
+  comp.ondragleave = () => --depth <= 0 && ((depth = 0), comp.classList.remove("over"));
+  comp.ondrop = (e) => (e.preventDefault(), (depth = 0), comp.classList.remove("over"), addFiles(e.dataTransfer.files));
   pics.onchange = () => (addFiles(pics.files), (pics.value = ""));
-  document.getElementById("cancel").onclick = () => (form.draft && api(`/api/jobs/${form.draft}/delete`, {}).catch(() => {}), (form.draft = null), showHome());
   document.getElementById("go").onclick = submitForm;
+  const all = document.getElementById("seeall");
+  if (all) all.onclick = showProjects;
+  wireCards();
+  renderTiles();
 }
 
 function renderTiles() {
@@ -183,10 +239,10 @@ function renderTiles() {
     .map((it, i) => {
       const thumb = it.kind === "image" ? `<img src="${it.url}">` : it.kind === "video" ? `<video src="${it.url}#t=0.5" muted preload="metadata"></video>` : `<div class="note">♪</div>`;
       const meta = it.error ? `<span class="bad">${esc(it.error)}</span>` : it.status === "done" ? [it.kind === "image" ? "photo" : it.kind, it.server?.seconds ? fmtTime(it.server.seconds) : "", it.server?.w ? `${it.server.w}×${it.server.h}` : ""].filter(Boolean).join(" · ") : it.status === "uploading" ? `Uploading ${it.pct}%` : "Waiting…";
-      return `<div class="tile ${it.error ? "failed" : ""}" data-i="${i}">
-        <div class="pic">${thumb}${it.status === "uploading" ? `<div class="up"><div style="width:${it.pct}%"></div></div>` : ""}</div>
+      return `<div class="tile ${it.error ? "failed" : ""} ${it.logo ? "islogo" : ""}" data-i="${i}">
+        <div class="pic">${thumb}${it.status === "uploading" ? `<div class="up"><div style="width:${it.pct}%"></div></div>` : ""}<span class="ord">${i + 1}</span><button data-a="del" class="rmv" title="Remove">${ico("x", 12)}</button></div>
         <div class="nm" title="${esc(it.file.name)}">${esc(it.file.name)}</div><div class="meta">${meta}</div>
-        <div class="tools"><button data-a="left" title="Earlier" ${i === 0 ? "disabled" : ""}>◀</button><button data-a="right" title="Later" ${i === form.items.length - 1 ? "disabled" : ""}>▶</button>${it.kind === "image" ? `<button data-a="logo" class="${it.logo ? "on" : ""}" title="Use as logo">Logo</button>` : ""}<button data-a="del" title="Remove">×</button></div>
+        <div class="tools"><button data-a="left" title="Earlier" ${i === 0 ? "disabled" : ""}>◀</button><button data-a="right" title="Later" ${i === form.items.length - 1 ? "disabled" : ""}>▶</button>${it.kind === "image" ? `<button data-a="logo" class="${it.logo ? "on" : ""}" title="Use as logo">Logo</button>` : ""}</div>
       </div>`;
     })
     .join("");
@@ -213,7 +269,10 @@ function renderTiles() {
   });
   const busy = form.items.filter((x) => x.status === "queued" || x.status === "uploading").length;
   const go = document.getElementById("go");
-  if (go && !go.dataset.sending) go.textContent = busy ? `Uploading… (${busy} left)` : "Create my video";
+  if (go && !go.dataset.sending) {
+    go.classList.toggle("wait", Boolean(busy));
+    go.title = busy ? `Uploading… (${busy} left)` : "Create my video";
+  }
 }
 
 function uploadOne(it) {
@@ -277,7 +336,7 @@ async function submitForm() {
   const btn = document.getElementById("go");
   btn.disabled = true;
   btn.dataset.sending = "1";
-  btn.textContent = "Starting…";
+  btn.classList.add("wait");
   try {
     if (!form.draft) form.draft = (await api("/api/drafts", {})).id;
     const id = form.draft;
@@ -294,7 +353,7 @@ async function submitForm() {
     toast(e.message);
     btn.disabled = false;
     delete btn.dataset.sending;
-    btn.textContent = "Create my video";
+    btn.classList.remove("wait");
   }
 }
 
@@ -353,7 +412,7 @@ function renderAnimateJob(job) {
 }
 
 // "Edit on timeline": the finished video as an xFlow project (scenes, voice, music, captions on separate lanes)
-const editorButton = () => (state.editor ? `<button class="btn ghost" id="timeline">Edit on timeline</button>` : `<button class="btn ghost" id="timeline" data-missing="1">Edit on timeline</button>`);
+const editorButton = () => (state.editor ? `<button class="btn ghost" id="timeline">${ico("timeline", 18)} Edit on timeline</button>` : `<button class="btn ghost" id="timeline" data-missing="1">${ico("timeline", 18)} Edit on timeline</button>`);
 function wireEditor(job) {
   const b = document.getElementById("timeline");
   if (!b) return;
@@ -365,14 +424,16 @@ function wireEditor(job) {
       await api(`/api/jobs/${job.id}/editor`, {});
       toast("Preparing the timeline. The editor window opens in a minute or two.");
       refreshStatus();
-      setTimeout(() => { b.disabled = false; b.textContent = "Edit on timeline"; }, 8000);
-    } catch (e) { b.disabled = false; b.textContent = "Edit on timeline"; toast(e.message); }
+      setTimeout(() => { b.disabled = false; b.innerHTML = `${ico("timeline", 18)} Edit on timeline`; }, 8000);
+    } catch (e) { b.disabled = false; b.innerHTML = `${ico("timeline", 18)} Edit on timeline`; toast(e.message); }
   };
 }
 
 // ---------------------------------------------------------------- job screen
 async function openJob(id) {
   current = id;
+  page = "job";
+  toTop();
   renderKey = "";
   showReviewInDone = false;
   showRedo = false;
@@ -389,7 +450,7 @@ async function pollJob() {
     job = await api(`/api/jobs/${current}`);
   } catch (e) {
     toast(e.message);
-    return showHome();
+    return showForm();
   }
   const key = `${job.status}|${job.previewAt}|${(job.outputs ?? []).length}|${showReviewInDone}|${showRedo}`;
   if (key !== renderKey) {
@@ -449,11 +510,20 @@ function renderJob(job) {
   if (job.status === "done" && !showReviewInDone) {
     const o = job.outputs[job.outputs.length - 1];
     const base = `/files/${job.id}/output/`;
-    $app.innerHTML = `${stepper("done")}<h1>${title}</h1><p class="lead">Your video is ready (${fmtTime(o.seconds)}).</p>
-      <video controls src="${base}${esc(o.video)}" poster="${base}${esc(o.thumbnail)}"></video>
-      <div class="actions" style="margin-top:18px"><a class="btn" href="${base}${esc(o.video)}" download>Download video</a>
-      <button class="btn ghost" id="folder">Open folder</button>${editorButton()}<a class="btn ghost" href="${base}${esc(o.srt)}" download>Subtitles (.srt)</a>
-      <button class="btn ghost" id="edit">Change something</button><button class="btn ghost" id="new">Make another video</button></div>`;
+    $app.innerHTML = `${stepper("done")}
+      <div class="pagehead"><div><h1>${title}</h1><p class="lead">Your video is ready.</p></div></div>
+      <div class="done-grid">
+        <div class="player"><video controls src="${base}${esc(o.video)}" poster="${base}${esc(o.thumbnail)}"></video></div>
+        <aside class="sidecard">
+          <div class="chips-row"><span class="meta-chip">${fmtTime(o.seconds)}</span>${job.script?.format ? `<span class="meta-chip">${esc(job.script.format)}</span>` : ""}${job.script?.scenes ? `<span class="meta-chip">${job.script.scenes.length} scenes</span>` : ""}</div>
+          <a class="btn big" href="${base}${esc(o.video)}" download>${ico("down", 18)} Download video</a>
+          ${editorButton()}
+          <button class="btn ghost" id="edit">${ico("edit", 18)} Change something</button>
+          <button class="btn ghost" id="folder">${ico("folder", 18)} Open folder</button>
+          <a class="btn ghost" href="${base}${esc(o.srt)}" download>${ico("doc", 18)} Subtitles (.srt)</a>
+          <button class="btn ghost" id="new">${ico("plus", 18)} Make another video</button>
+        </aside>
+      </div>`;
     document.getElementById("folder").onclick = () => api(`/api/jobs/${job.id}/open`, {}).catch((e) => toast(e.message));
     wireEditor(job);
     document.getElementById("edit").onclick = () => { showReviewInDone = true; renderKey = ""; pollJob(); };
@@ -468,19 +538,22 @@ function renderReview(job) {
   if (!script) return;
   const portrait = script.format === "9:16";
   const stamp = job.previewAt ?? 0;
-  $app.innerHTML = `${stepper("review")}<h1>${esc(script.title)}</h1>
-    <p class="lead">Here is your storyboard: ${script.scenes.length} scenes, about ${fmtTime(job.seconds ?? 0)}. Read the narration, fix any words you want, then make the video.</p>
+  const meta = [`${script.scenes.length} scenes`, `about ${fmtTime(job.seconds ?? 0)}`, script.format].filter(Boolean);
+  $app.innerHTML = `${stepper("review")}
+    <div class="pagehead"><div><h1>${esc(script.title)}</h1><div class="chips-row">${meta.map((m) => `<span class="meta-chip">${esc(m)}</span>`).join("")}</div>
+      <p class="lead" style="margin-top:10px">This is your storyboard. Fix any words you like, or tell xFlow what to change, then make the video.</p></div>
+      <button class="btn ghost icon" id="del" title="Delete this project">${ico("trash", 18)}</button></div>
     ${(job.warnings ?? []).length ? `<div class="banner">${job.warnings.map(esc).join("<br>")}</div>` : ""}
     <div class="scenes">${script.scenes.map((s, i) => {
       const id = s.id ?? `s${i + 1}`;
-      return `<div class="scene ${portrait ? "portrait" : ""}"><img src="/files/${job.id}/work/preview/${id}.png?t=${stamp}" alt=""><div class="b"><div class="k">${i + 1} · ${esc(s.type)}</div>
+      return `<div class="scene ${portrait ? "portrait" : ""}"><div class="shot"><img src="/files/${job.id}/work/preview/${id}.png?t=${stamp}" alt=""><span class="badge">${i + 1} · ${esc(s.type)}</span></div><div class="b">
         <textarea data-id="${esc(id)}" placeholder="(no narration)">${esc(s.narration ?? "")}</textarea></div></div>`;
     }).join("")}</div>
-    <div class="card" style="margin-top:24px"><h2>Want something changed?</h2><p class="hint">Say it in plain words, for example "make it shorter", "add a scene about pricing", "sound more playful".</p>
-      <textarea id="change" style="min-height:70px"></textarea><div class="actions"><button class="btn ghost" id="revise">Update the storyboard</button></div></div>
-    <div class="actions"><button class="btn" id="make">${job.status === "done" ? "Make the video again" : "Looks good — make the video"}</button>
-      ${job.status === "done" ? `<button class="btn ghost" id="back">Back to my video</button>` : ""}<button class="btn ghost" id="del">Delete</button></div>
-    <p class="muted">Making the video takes about 1 to 3 minutes.</p>`;
+    <div class="dock">
+      <div class="dock-chat"><input type="text" id="change" placeholder="Want something changed? e.g. make it shorter, add a scene about pricing, sound more playful"><button class="send small" id="revise" title="Update the storyboard">${ico("up", 18)}</button></div>
+      ${job.status === "done" ? `<button class="btn ghost" id="back">Back to my video</button>` : ""}
+      <button class="btn big" id="make">${ico("play", 18)} ${job.status === "done" ? "Make the video again" : "Make the video"}</button>
+    </div>`;
 
   const saves = new Map();
   document.querySelectorAll(".scene textarea").forEach((ta) => {
@@ -488,6 +561,7 @@ function renderReview(job) {
       try { await api(`/api/jobs/${job.id}/scene`, { sceneId: ta.dataset.id, narration: ta.value }); toast("Saved"); } catch (e) { toast(e.message); }
     };
   });
+  document.getElementById("change").onkeydown = (e) => e.key === "Enter" && document.getElementById("revise").click();
   document.getElementById("revise").onclick = async () => {
     const change = document.getElementById("change").value.trim();
     if (!change) return toast("Write what you want changed first.");
@@ -503,10 +577,9 @@ function renderReview(job) {
 
 async function delJob(id) {
   if (!confirm("Delete this video and all its files? This cannot be undone.")) return;
-  try { await api(`/api/jobs/${id}/delete`, {}); toast("Deleted"); showHome(); } catch (e) { toast(e.message); }
+  try { await api(`/api/jobs/${id}/delete`, {}); toast("Deleted"); showProjects(); } catch (e) { toast(e.message); }
 }
 
-document.getElementById("side-new").onclick = () => showForm();
-document.getElementById("home-link").onclick = (e) => (e.preventDefault(), showHome());
+document.getElementById("home-link").onclick = (e) => (e.preventDefault(), showForm());
 setInterval(() => refreshStatus(), 4000);
-refreshStatus().then(() => (location.hash.length > 1 ? openJob(location.hash.slice(1)) : showHome()));
+refreshStatus().then(() => (location.hash.length > 1 ? openJob(location.hash.slice(1)) : showForm()));
