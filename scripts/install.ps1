@@ -112,6 +112,8 @@ try {
   $s.TargetPath = Join-Path $Root 'Start Studio.bat'
   $s.WorkingDirectory = $Root
   $s.Description = 'Make videos with Video Studio'
+  $ico = Join-Path $Root 'studio\ui\public\xflow.ico'
+  if (Test-Path $ico) { $s.IconLocation = $ico }
   $s.Save()
   Ok 'Desktop shortcut "Video Studio"'
 } catch { Warn 'Could not create the Desktop shortcut. Open Start Studio.bat instead.' }

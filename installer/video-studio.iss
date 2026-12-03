@@ -21,6 +21,8 @@ OutputBaseFilename=VideoStudio-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\studio\ui\public\xflow.ico
+UninstallDisplayIcon={app}\studio\ui\public\xflow.ico
 UninstallDisplayName=Video Studio
 ArchitecturesInstallIn64BitMode=x64compatible
 ; a short folder: Windows path limits break Remotion and Python in deep folders
@@ -36,8 +38,8 @@ Name: "desktopicon"; Description: "Create a Desktop shortcut"; GroupDescription:
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Video Studio"; Filename: "{app}\Start Studio.bat"; WorkingDir: "{app}"; Comment: "Make videos with Video Studio"
-Name: "{autodesktop}\Video Studio"; Filename: "{app}\Start Studio.bat"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\Video Studio"; Filename: "{app}\Start Studio.bat"; WorkingDir: "{app}"; IconFilename: "{app}\studio\ui\public\xflow.ico"; Comment: "Make videos with Video Studio"
+Name: "{autodesktop}\Video Studio"; Filename: "{app}\Start Studio.bat"; WorkingDir: "{app}"; IconFilename: "{app}\studio\ui\public\xflow.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install.ps1"""; WorkingDir: "{app}"; Description: "Finish setup now (installs tools and downloads about 700 MB; needs internet)"; Flags: postinstall nowait skipifsilent
