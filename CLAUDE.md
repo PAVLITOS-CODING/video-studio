@@ -28,4 +28,4 @@ Most people use the web UI instead: `Start Studio.bat` (or `node studio/ui/serve
 `Install.bat` (once). Details in `README.md`.
 
 ## Legacy projects (only if explicitly asked)
-AdsInTxt explainer (`src/explainer*`, `scripts/*-v3.py`, `exports/`) and Plantaki onboarding (`plantaki-seller-onboarding/`, see its README). Old notes: `docs/archive/` (`LEGACY_CLAUDE.md` has the old commands, `SESSION_HANDOFF.md` the AdsInTxt details).
+AdsInTxt explainer (`src/explainer*`, `scripts/*-v3.py`, `exports/`). Old notes: `docs/archive/` (`LEGACY_CLAUDE.md` has the old commands, `SESSION_HANDOFF.md` the AdsInTxt details).

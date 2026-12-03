@@ -105,7 +105,6 @@ else {
 
 Say 'Step 8 of 8: finishing'
 New-Item -ItemType Directory -Force (Join-Path $Root 'jobs') | Out-Null
-& (Join-Path $PSScriptRoot 'link-projects.ps1')
 try {
   $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Video Studio.lnk'
   $sh = New-Object -ComObject WScript.Shell

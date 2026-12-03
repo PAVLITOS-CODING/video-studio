@@ -29,8 +29,10 @@ raw_footage/
 exports/
 
 # --- local backups, junctions, per-machine settings ---
-plantaki-seller-onboarding/backups/
-plantaki-seller-onboarding/remotion-src
+background_music.mp3
+audio-work/
+.claude/skills/
+plantaki-seller-onboarding/
 .claude/settings.local.json
 .git-nested-backup/
 

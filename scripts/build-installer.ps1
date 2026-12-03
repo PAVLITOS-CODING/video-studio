@@ -15,7 +15,7 @@ Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $stage | Out-Null
 
 # tracked + new (not ignored) files, limited to what a colleague's PC needs
-$wanted = @('studio/', 'video-projects/remotion-studio/', 'scripts/install.ps1', 'scripts/link-projects.ps1', 'requirements-tts.txt', 'Install.bat', 'Start Studio.bat', 'README.md', 'CLAUDE.md', 'background_music.mp3', 'THIRD_PARTY.md')
+$wanted = @('studio/', 'video-projects/remotion-studio/', 'scripts/install.ps1', 'requirements-tts.txt', 'Install.bat', 'Start Studio.bat', 'README.md', 'CLAUDE.md', 'background_music.mp3', 'THIRD_PARTY.md')
 $files = git ls-files -co --exclude-standard | Where-Object { $f = $_; $wanted | Where-Object { $f -eq $_ -or $f.StartsWith($_) } }
 $n = 0
 foreach ($f in $files) {
@@ -25,6 +25,8 @@ foreach ($f in $files) {
   Copy-Item -LiteralPath $f -Destination $dst
   $n++
 }
+# the default music is not stored in git (kept out of the public repo) but ships with the installer when it exists here
+if ((Test-Path 'background_music.mp3') -and -not (Test-Path (Join-Path $stage 'background_music.mp3'))) { Copy-Item 'background_music.mp3' $stage; $n++ }
 New-Item -ItemType Directory -Force (Join-Path $stage 'jobs') | Out-Null
 Set-Content (Join-Path $stage 'jobs\.keep') ''
 Write-Host "Packed $n files ($([math]::Round((Get-ChildItem $stage -Recurse -File | Measure-Object Length -Sum).Sum / 1MB, 1)) MB)"

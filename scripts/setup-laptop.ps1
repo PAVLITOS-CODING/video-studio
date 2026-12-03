@@ -107,7 +107,6 @@ foreach ($f in 'CLAUDE.md','docs\archive\MIGRATION_HANDOFF.md','video-projects\r
 }
 Ok 'project files present'
 foreach ($d in 'raw_footage','references','exports','temp-render','product-demos','brand-assets','animations','docs','tools','tests\output') { New-Item -ItemType Directory -Force $d | Out-Null }
-& (Join-Path $PSScriptRoot 'link-projects.ps1')
 
 # ---------- 6. Remotion dependencies ----------
 Say 'Remotion project dependencies'

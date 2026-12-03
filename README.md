@@ -54,4 +54,4 @@ Try it without the UI: copy `studio/examples/demo` to `jobs/demo`, then `node st
 
 Not in git: `jobs/`, all videos, `node_modules`, `tools/*-venv`, `tools/models`. Finished videos are rebuilt from scripts or attached to GitHub Releases.
 
-The older AdsInTxt and Plantaki projects still live here (`video-projects/remotion-studio/src/explainer*`, `plantaki-seller-onboarding/`); their notes are in `docs/archive/`. `scripts/setup-laptop.ps1` is the old full developer setup (Whisper etc.); regular PCs only need `Install.bat`.
+The older AdsInTxt project still lives here (`video-projects/remotion-studio/src/explainer*`); its notes are in `docs/archive/`. `scripts/setup-laptop.ps1` is the old full developer setup (Whisper etc.); regular PCs only need `Install.bat`.

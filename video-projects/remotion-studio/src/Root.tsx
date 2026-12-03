@@ -5,7 +5,6 @@ import { Explainer, EXPLAINER_DURATION } from "./explainer/Explainer";
 import { Final, FINAL_FRAMES } from "./explainer2/Final";
 import { Final as FinalV3, V3_FRAMES } from "./explainer3/Final";
 import { Social, SOCIAL_FRAMES } from "./social/Social";
-import { Onboarding, ONBOARDING_FRAMES } from "./plantaki/Onboarding";
 import { StudioVideo } from "./studio/StudioVideo";
 import { DEFAULT_PROPS } from "./studio/types";
 
@@ -44,14 +43,6 @@ export const RemotionRoot: React.FC = () => {
         fps={30}
         width={1080}
         height={1920}
-      />
-      <Composition
-        id="PlantakiOnboarding"
-        component={Onboarding}
-        durationInFrames={ONBOARDING_FRAMES}
-        fps={30}
-        width={1920}
-        height={1080}
       />
       <Composition
         id="StudioVideo"
