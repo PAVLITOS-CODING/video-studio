@@ -170,7 +170,7 @@ video { width: 100%; border-radius: 18px; background: #000; max-height: 68vh; }
 .swatch { height: 42px; border-radius: 10px; margin-bottom: 8px; display: flex; align-items: flex-end; padding: 7px; gap: 6px; }
 .swatch i { display: block; height: 7px; border-radius: 4px; }
 .colour { display: flex; align-items: center; gap: 12px; }
-.ideas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 760px; margin: 22px auto 0; text-align: left; }
+.ideas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-width: 760px; margin: 22px auto 0; text-align: left; }
 .idea { font: inherit; color: var(--soft); text-align: left; background: rgba(10, 17, 25, 0.7); border: 1px solid var(--line); border-radius: 20px; padding: 14px 14px 15px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: all 0.2s; font-size: 12.5px; line-height: 1.45; }
 .idea b { color: var(--ink); font-size: 14px; }
 .idea .ii { width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; background: rgba(92, 167, 202, 0.16); color: var(--sky); margin-bottom: 6px; }

@@ -8,6 +8,7 @@ export type SceneType =
   | "image"
   | "animate"
   | "clip"
+  | "logos3d"
   | "stat"
   | "steps"
   | "compare"
@@ -40,6 +41,13 @@ export type SceneProps = {
   poster?: string;
   effect?: string;
   direction?: string;
+  // logos3d: the pieces of a logo (cut out by studio/lib/logos3d.mjs), their boxes in px inside a piecesW x piecesH logo
+  pieces?: { src: string; x: number; y: number; w: number; h: number }[];
+  pieceMode?: "letters" | "whole"; // how the logo is split: letter by letter, or kept as one piece
+  logoBg?: string; // the logo picture's own plain background colour (hex), if it had one
+  logoLum?: number; // 0 (dark logo) to 1 (light logo)
+  piecesW?: number;
+  piecesH?: number;
   // clip: an uploaded video (muted), played from videoStart seconds for videoFrames frames, then held
   video?: string; // path inside the job's assets folder
   videoStart?: number;

@@ -25,6 +25,7 @@ const fmtTime = (s) => {
 
 // line icons (24px grid, drawn with the current text colour)
 const ICON = {
+  cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
   sparkle: '<path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   folder: '<path d="M3 7.5A2.5 2.5 0 015.5 5H9l2 2.2h7.5A2.5 2.5 0 0121 9.7v7.8a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 17.5z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -122,6 +123,7 @@ const LENGTH_CHOICES = [[0, "Automatic"], [30, "30 seconds"], [60, "1 minute"], 
 const IDEAS = [
   { icon: "film", title: "Promo from my photos", text: "Turn my photos and clips into a short promo with voice and music.", wish: "Make a short promo from these photos and clips, friendly tone." },
   { icon: "doc", title: "Explain my product", text: "A clear explainer that uses my screenshots and pictures.", wish: "Explain how my product works, using my pictures." },
+  { icon: "cube", title: "Logo flies in (3D)", text: "The pieces of my logo come from the horizon, circle around and land together.", wish: "Open the video with my logo: its letters and shapes fly in from random points on the horizon in 3D, circling around, and land together exactly as in the logo picture." },
   { icon: "sparkle", title: "Bring my logo to life", text: "Letters and objects in a photo come alive, like cartoon characters.", wish: "Make the letters of my logo come alive like cartoon characters.", animate: true },
 ];
 const KIND_OF = (f) => (/^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name) ? "video" : /^audio\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg)$/i.test(f.name) ? "audio" : /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name) ? "image" : null);

@@ -5,8 +5,9 @@ import path from "node:path";
 
 export const FORMATS = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080] };
 export const THEMES = ["warm-light", "night", "clean-blue"];
-export const SCENE_TYPES = ["title", "section", "bullets", "image", "animate", "clip", "stat", "steps", "compare", "quote", "cta"];
+export const SCENE_TYPES = ["title", "section", "bullets", "image", "animate", "clip", "logos3d", "stat", "steps", "compare", "quote", "cta"];
 export const EFFECTS = ["auto", "characters", "bounce"];
+export const PIECES = ["letters", "whole"];
 export const DEFAULT_VOICE = "af_heart";
 export const FINISH_LOOKS = ["clean", "film", "glow"]; // see lib/finish.mjs
 
@@ -18,6 +19,7 @@ const SCENE_KEYS = {
   image: ["eyebrow", "title", "subtitle", "image", "label", "ring"],
   animate: ["image", "effect", "direction"],
   clip: ["eyebrow", "title", "video", "start"],
+  logos3d: ["title", "image", "pieces"],
   stat: ["eyebrow", "title", "subtitle", "value", "label", "note"],
   steps: ["eyebrow", "title", "subtitle", "steps"],
   compare: ["eyebrow", "title", "subtitle", "left", "right"],
@@ -106,7 +108,7 @@ export function validateVideo(raw, { jobDir } = {}) {
       if (!isNum(sc.duration) || sc.duration < 1 || sc.duration > 30) err(`${w}: "duration" must be a number of seconds between 1 and 30.`);
       else out.duration = sc.duration;
     }
-    if (!out.narration && out.duration === undefined && t !== "animate" && t !== "clip") warn(`${w}: no narration and no duration; the scene lasts 3.5 seconds.`);
+    if (!out.narration && out.duration === undefined && t !== "animate" && t !== "clip" && t !== "logos3d") warn(`${w}: no narration and no duration; the scene lasts 3.5 seconds.`);
     if (t === "animate" && out.duration !== undefined && out.duration < 8) warn(`${w}: animations look best at 8 to 14 seconds; a shorter "duration" makes the letters rush.`);
 
     const text = (k, { required = false, max = 90 } = {}) => {
@@ -177,6 +179,17 @@ export function validateVideo(raw, { jobDir } = {}) {
         }
         break;
       }
+      case "logos3d": {
+        text("title", { max: 70 });
+        if (!isStr(sc.image)) err(`${w}: "image" must be the file name of the logo picture (from the job's assets folder).`);
+        else if (jobDir && !fs.existsSync(path.join(jobDir, "assets", sc.image))) err(`${w}: logo "${sc.image}" was not found in assets/. The 3D scene needs the real logo picture.`);
+        else out.image = sc.image;
+        const pieces = sc.pieces ?? "letters";
+        if (!PIECES.includes(pieces)) err(`${w}: "pieces" must be one of ${PIECES.join(", ")} (got ${JSON.stringify(sc.pieces)}).`);
+        else out.pieces = pieces;
+        if (out.duration !== undefined && out.duration < 6) warn(`${w}: the flight needs about 6 to 12 seconds; a shorter "duration" makes it rush.`);
+        break;
+      }
       case "stat":
         text("value", { required: true, max: 14 });
         text("label", { required: true, max: 70 });
@@ -220,7 +233,7 @@ export function validateVideo(raw, { jobDir } = {}) {
     v.scenes.push(out);
   });
 
-  if (v.scenes.length && v.scenes[0].type !== "title") warn('The first scene is usually a "title" scene.');
+  if (v.scenes.length && v.scenes[0].type !== "title" && v.scenes[0].type !== "logos3d") warn('The first scene is usually a "title" scene.');
   if (v.scenes.length > 1 && v.scenes[v.scenes.length - 1].type !== "cta") warn('The last scene is usually a "cta" (call to action) scene.');
 
   if (typeof v.music === "string" && jobDir && !fs.existsSync(path.join(jobDir, "assets", v.music))) {

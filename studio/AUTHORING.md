@@ -40,6 +40,7 @@ Every scene may have `narration` (what the voice says; this sets the scene lengt
 | `image` | `image` (file from the brief's file list), `title`, `label`, `ring` | screenshots; `ring: [x, y, w, h]` in % highlights an area, only use if you know where it is |
 | `animate` | `image` (the photo, required), `direction`, `effect`, `duration` | a photo that should come alive: lettering, objects, snow/sparkles, a camera move (see below) |
 | `clip` | `video` (a video from the file list, required), `start` (second to begin at, default 0), `title` (small caption bottom-left), `duration` | the person's own video footage, shown whole (the video's own sound is not used) |
+| `logos3d` | `image` (the logo picture, required), `title` (a line shown under the finished logo), `pieces`, `duration` | the logo's letters and shapes fly in from the horizon in 3D and land as in the picture (see below) |
 | `stat` | `value` ("92%", "1,200", "3x"), `label`, `note` | one big number |
 | `steps` | `title`, `steps` (2-5 of `{title, text}`) | how it works, onboarding |
 | `compare` | `title`, `left` and `right` each `{title, items (1-5)}` | before/after, us/them |
@@ -55,6 +56,16 @@ Use it only when the brief includes a **photo** and the person wants that photo 
 - `effect`: only for lettering. `"characters"` (letters get eyes, arms and legs and act like cartoon characters), `"bounce"` (only the letters move and jump) or `"auto"` (default; decided from `direction`).
 - `duration`: seconds, 8 to 14 is best, default 10. Narration is optional; if you add it, keep it short and about the shop or brand. An animate scene is never shorter than its `duration`.
 - Put the animate scene in the middle or at the start, not as the closing scene (finish with `cta`). Never promise the letters will do something in the narration that the effect does not do.
+
+### The `logos3d` scene
+
+Use it when the person wants their **logo** to arrive in 3D: its pieces (every letter, the emblem, the tagline words) come from random points on the horizon, circle and tumble through the air, and land together exactly as they sit in the logo picture. It is real 3D (three.js): the pieces have thickness and catch a light that sweeps over the finished logo. Nothing is invented; the pieces are the real pixels of the logo.
+
+- `image`: the logo's file name from the file list. It must be the logo itself, ideally a PNG with transparency or a flat logo on a plain background; a photo of a sign also works but is cut less cleanly. Required.
+- `pieces`: `"letters"` (default, every letter and shape flies separately) or `"whole"` (the logo flies in as one piece, for a single emblem).
+- `title`: optional short line that fades in under the landed logo (a tagline taken from the brief).
+- `duration`: 8 to 12 seconds, default 9. Narration is optional; if you add it, keep it short and make it about the brand, not about the flying.
+- Put it first (it is a great opening) or right after a `title`. Do not use it for a photo of a place or a person; use `image` or `animate`. The backdrop is chosen automatically so the logo stays readable.
 
 ### The `clip` scene
 
@@ -73,7 +84,7 @@ The brief can include photos, videos and music. Use **every** photo (`image` sce
 5. Match length to the brief: 30 s is about 4 scenes, 1 minute about 6 to 8, 2 minutes about 12 to 16.
 6. Use only facts from the brief. Never invent prices, statistics, customers, quotes or features. If an example is needed, say "(example)" in the on-screen text.
 7. Use a variety of scene types; do not make every scene `bullets`.
-8. Only reference files that appear in the brief's file list: photos in `image`/`animate`, videos in `clip`. No file = no such scene.
+8. Only reference files that appear in the brief's file list: photos in `image`/`animate`, a logo in `logos3d`, videos in `clip`. No file = no such scene.
 9. Vertical (`9:16`) videos: fewer words on screen, 3 bullets max, shorter narration.
 
 ## Example (abridged)

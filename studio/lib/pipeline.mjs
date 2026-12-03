@@ -7,6 +7,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { concurrency, DEFAULT_MUSIC, REMOTION_DIR, requireRemotion, TTS_PY, ROOT } from "./env.mjs";
 import { prepareAnimations } from "./animate.mjs";
+import { prepareLogos3d } from "./logos3d.mjs";
 import { buildProps, estimateSeconds, toSrt } from "./timeline.mjs";
 import { finishAvailable, finishVideo } from "./finish.mjs";
 import { validateVideo } from "./validate.mjs";
@@ -78,6 +79,7 @@ export async function preview(jobDir, emit = noop) {
   for (const s of video.scenes) if (s.narration) est[s.id] = estimateSeconds(s.narration, video.speed);
   const props = buildProps(video, est, { jobDir });
   await prepareAnimations(props, jobDir, pub, emit, { mode: "preview" });
+  await prepareLogos3d(props, jobDir, pub, emit);
   const serveUrl = await bundleJob(pub, emit, "Preparing the video engine");
   const { selectComposition, renderStill } = requireRemotion("@remotion/renderer");
   const composition = await selectComposition({ serveUrl, id: "StudioVideo", inputProps: props });
@@ -87,7 +89,8 @@ export async function preview(jobDir, emit = noop) {
   const files = [];
   for (let i = 0; i < props.scenes.length; i++) {
     const s = props.scenes[i];
-    const local = Math.min(s.durationFrames - 12, Math.round(s.leadFrames + Math.max(30, s.voiceFrames * 0.85)));
+    // a logo flight is best shown mid-flight, with the pieces swirling in
+    const local = s.type === "logos3d" ? Math.round(s.durationFrames * 0.6) : Math.min(s.durationFrames - 12, Math.round(s.leadFrames + Math.max(30, s.voiceFrames * 0.85)));
     const output = path.join(outDir, `${s.id}.png`);
     await renderStill({ composition, serveUrl, output, frame: s.startFrame + local, inputProps: props, imageFormat: "png", scale: 0.5 });
     files.push(output);
@@ -170,6 +173,7 @@ export async function build(jobDir, emit = noop) {
   const voiceSeconds = await makeVoice(video, work, emit);
   const props = buildProps(video, voiceSeconds, { jobDir });
   await prepareAnimations(props, jobDir, pub, emit, { mode: "build" });
+  await prepareLogos3d(props, jobDir, pub, emit);
   fs.writeFileSync(path.join(work, "props.json"), JSON.stringify(props, null, 1));
   const mix = await makeAudio(video, props, voiceSeconds, work, jobDir, emit);
 
@@ -237,6 +241,7 @@ export async function renderEditorPicture(jobDir, emit = noop) {
   const props = { ...readJson(file), captions: false };
   const { work, pub } = prepareWork(jobDir);
   await prepareAnimations(props, jobDir, pub, emit, { mode: "build" });
+  await prepareLogos3d(props, jobDir, pub, emit);
   const serveUrl = await bundleJob(pub, emit, "Preparing the video engine");
   const { selectComposition, renderMedia } = requireRemotion("@remotion/renderer");
   const composition = await selectComposition({ serveUrl, id: "StudioVideo", inputProps: props });

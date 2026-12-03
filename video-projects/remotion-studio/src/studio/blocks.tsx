@@ -3,6 +3,7 @@ import { AbsoluteFill, Easing, Freeze, Img, interpolate, OffthreadVideo, staticF
 import type { SceneProps, StudioProps } from "./types";
 import type { Theme } from "./theme";
 import { pad, revealAt, Rise, useLayout, useSpring } from "./ui";
+import { Logos3DBlock } from "./Logos3D";
 
 export type BlockProps = { s: SceneProps; t: Theme; accent: string; brand: StudioProps["brand"] };
 
@@ -503,6 +504,7 @@ export const BLOCKS: Record<SceneProps["type"], React.FC<BlockProps>> = {
   image: ImageBlock,
   animate: AnimateBlock,
   clip: ClipBlock,
+  logos3d: Logos3DBlock,
   stat: StatBlock,
   steps: StepsBlock,
   compare: CompareBlock,

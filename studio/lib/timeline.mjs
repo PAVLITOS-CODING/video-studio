@@ -70,6 +70,8 @@ export function buildProps(video, voiceSeconds, { jobDir } = {}) {
     let durationFrames = voice > 0 ? Math.max(75, lead + voiceFrames + tail) : Math.round((s.duration ?? 3.5) * FPS);
     // an animation needs time to play: at least its own duration (default 10 s), even if the narration is shorter
     if (s.type === "animate") durationFrames = Math.max(durationFrames, Math.round((s.duration ?? 10) * FPS));
+    // the logo flight needs time to play: at least its own duration (default 9 s)
+    if (s.type === "logos3d") durationFrames = Math.max(durationFrames, Math.round((s.duration ?? 9) * FPS));
     // a video clip plays for its own length (from "start", at most 20 s) unless "duration" says otherwise; narration can make the scene longer
     let videoFrames = 0;
     if (s.type === "clip" && jobDir) {
@@ -78,7 +80,7 @@ export function buildProps(video, voiceSeconds, { jobDir } = {}) {
       if (s.duration === undefined) durationFrames = Math.max(durationFrames, Math.round(Math.min(20, avail) * FPS));
       videoFrames = Math.max(1, Math.round(Math.min(avail, durationFrames / FPS) * FPS));
     }
-    const { narration, duration, video: clipFile, start: clipStart, ...rest } = s;
+    const { narration, duration, video: clipFile, start: clipStart, pieces: piecesMode, ...rest } = s;
     const sc = {
       ...rest,
       startFrame: cursor,
@@ -95,6 +97,7 @@ export function buildProps(video, voiceSeconds, { jobDir } = {}) {
       }
       sc.image = `assets/${s.image}`;
     }
+    if (s.type === "logos3d") sc.pieceMode = piecesMode ?? "letters";
     if (s.type === "clip") Object.assign(sc, { video: `assets/${clipFile}`, videoStart: clipStart ?? 0, videoFrames });
     cursor += durationFrames;
     return sc;
