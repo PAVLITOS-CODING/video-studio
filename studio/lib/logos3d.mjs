@@ -7,10 +7,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { groupsFile, locateLetters } from "./animate.mjs";
 import { ROOT, TTS_PY } from "./env.mjs";
 
-export const LOGOS3D_VERSION = 2; // bump when logo_pieces.py changes in a way that should redo cached cuts
-const PY = path.join(ROOT, "studio", "py", "logo_pieces.py");
+export const LOGOS3D_VERSION = 3; // bump when logo_pieces.py changes in a way that should redo cached cuts
+const PY_DIR = path.join(ROOT, "studio", "py");
+const PY = path.join(PY_DIR, "logo_pieces.py");
 
 const sha = (...parts) => {
   const h = crypto.createHash("sha1");
@@ -30,6 +32,28 @@ function run(cmd, args) {
   });
 }
 
+/**
+ * Sign mode: the picture is a PHOTO of a shop sign. Claude finds the letters (the same step the animate scene uses),
+ * sign_cut.py cuts each one out and repaints the wall behind them, so the wall looks as if the sign was never there.
+ */
+async function cutSign(s, photo, dir, step) {
+  const direction = [s.direction, "Only the lettering and the decorative bars of the main shop sign. No other objects, no camera move, no overlays."].filter(Boolean).join(" ");
+  const key = sha(fs.readFileSync(photo), direction, "sign", LOGOS3D_VERSION);
+  const keyFile = path.join(dir, "sign.key");
+  const done = path.join(dir, "cut", "sprites.json");
+  if (!fs.existsSync(done) || !fs.existsSync(keyFile) || fs.readFileSync(keyFile, "utf8") !== key) {
+    step(0.05, "Claude is looking for the letters of the sign");
+    const plan = await locateLetters(photo, direction, { onStatus: (m) => step(0.08, m) });
+    plan.objects = []; // only the sign: the wall and everything else stays as photographed
+    fs.writeFileSync(path.join(dir, "groups.json"), JSON.stringify(groupsFile(plan, photo), null, 1));
+    step(0.3, "Cutting the letters out and repainting the wall");
+    await run(TTS_PY, ["-I", path.join(PY_DIR, "sign_cut.py"), dir]);
+    fs.writeFileSync(keyFile, key);
+  }
+  const m = JSON.parse(fs.readFileSync(done, "utf8"));
+  return { width: m.width, height: m.height, pieces: m.sprites.map((sp) => ({ file: path.join("cut", "sprites", sp.name + ".png"), x: sp.x, y: sp.y, w: sp.w, h: sp.h })), plate: path.join(dir, "cut", "plate.png") };
+}
+
 /** Cuts every logos3d scene's logo into pieces (cached) and records them on the scene as `pieces`, `piecesW`, `piecesH`. */
 export async function prepareLogos3d(props, jobDir, pub, emit) {
   const scenes = props.scenes.filter((s) => s.type === "logos3d");
@@ -38,9 +62,26 @@ export async function prepareLogos3d(props, jobDir, pub, emit) {
     const step = (frac, msg) => emit({ stage: "logos", pct: (i + frac) / scenes.length, msg });
     if (!s.image) throw new Error(`Scene "${s.id}" (logos3d) has no logo picture.`);
     const photo = path.join(jobDir, s.image);
-    const mode = s.pieceMode === "whole" ? "whole" : "letters";
+    const mode = s.pieceMode === "whole" ? "whole" : s.pieceMode === "sign" ? "sign" : "letters";
     const dir = path.join(jobDir, "work", "logos3d", s.id);
     fs.mkdirSync(dir, { recursive: true });
+    if (mode === "sign") {
+      const cut = await cutSign(s, photo, dir, step);
+      const target = path.join(pub, "assets", "_logos3d", s.id);
+      fs.rmSync(target, { recursive: true, force: true });
+      fs.mkdirSync(target, { recursive: true });
+      s.pieces = cut.pieces.map((p, n) => {
+        const name = `p${String(n + 1).padStart(2, "0")}.png`;
+        fs.copyFileSync(path.join(dir, p.file), path.join(target, name));
+        return { src: `assets/_logos3d/${s.id}/${name}`, x: p.x, y: p.y, w: p.w, h: p.h };
+      });
+      fs.copyFileSync(cut.plate, path.join(target, "plate.png"));
+      s.plate = `assets/_logos3d/${s.id}/plate.png`;
+      s.piecesW = cut.width;
+      s.piecesH = cut.height;
+      step(1, `Sign cut into ${s.pieces.length} pieces`);
+      continue;
+    }
     const key = sha(fs.readFileSync(photo), mode, LOGOS3D_VERSION);
     const keyFile = path.join(dir, "cut.key");
     const manifest = path.join(dir, "pieces", "pieces.json");

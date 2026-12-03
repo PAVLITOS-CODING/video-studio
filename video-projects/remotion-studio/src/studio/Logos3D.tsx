@@ -6,6 +6,11 @@ import { THEMES } from "./theme";
 import { useLayout } from "./ui";
 
 /**
+ * Two sources:
+ *  - a logo picture (pieces on a plain backdrop), or
+ *  - sign mode: a PHOTO of a shop sign. The letters are cut out of the photo and the wall behind them is repainted (s.plate),
+ *    so the wall is clean until the letters arrive and land exactly where they were photographed.
+ *
  * "logos3d": the pieces of a logo (letters, emblem...) fly in from random points on the horizon, circle around
  * on their way, tumble in 3D, and land together exactly as they sit in the picture.
  *
@@ -17,6 +22,7 @@ import { useLayout } from "./ui";
 const FOV = 32;
 const DIST = 12; // camera distance to the logo
 const FAR_Z = -85; // where the pieces start, far away at the horizon
+const FAR_Z_PHOTO = -52; // the letters of a photographed sign are big, so they start a little closer
 const LAYERS = 7;
 const HORIZON = 0.16; // horizon height on screen, from the centre (0) to the top (1)
 
@@ -109,8 +115,9 @@ type Rig = {
   center: { x: number; y: number }[];
   size: { w: number; h: number }[];
   light: THREE.DirectionalLight;
-  dust: THREE.Points;
+  dust: THREE.Points | null;
   dustBase: Float32Array;
+  horizon: number; // horizon height on screen, from the centre (0) to the top (1)
   k: number; // world units per logo pixel
   yOff: number;
   visH: number;
@@ -134,6 +141,7 @@ export const Logos3DBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
   const plans = useMemo(() => planFlights(pieces.length, seconds), [pieces.length, seconds]);
   const lastLand = plans.reduce((m, p) => Math.max(m, p.landT), 0);
   const hasTitle = Boolean(s.title);
+  const photo = Boolean(s.plate);
   const bd = useMemo(() => backdrop(s, t, accent), [s, t, accent]);
 
   // build the 3D scene once: textures, one slab per piece, lights, background, dust
@@ -175,13 +183,15 @@ export const Logos3DBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
 
     const scene = new THREE.Scene();
     scene.background = bgTex;
-    scene.fog = new THREE.Fog(new THREE.Color(`rgb(${px[0]},${px[1]},${px[2]})`), 35, 230);
+    if (!photo) scene.fog = new THREE.Fog(new THREE.Color(`rgb(${px[0]},${px[1]},${px[2]})`), 35, 230);
 
     const camera = new THREE.PerspectiveCamera(FOV, width / height, 0.1, 700);
     const visH = 2 * DIST * Math.tan((FOV * Math.PI) / 360);
     const visW = visH * (width / height);
-    const yOff = hasTitle ? visH * (portrait ? 0.1 : 0.09) : visH * 0.03;
-    const k = Math.min((visW * (portrait ? 0.84 : 0.7)) / W, (visH * (hasTitle ? 0.4 : 0.5)) / H);
+    const yOff = photo ? 0 : hasTitle ? visH * (portrait ? 0.1 : 0.09) : visH * 0.03;
+    const k = photo ? Math.min((visW * 0.98) / W, (visH * 0.98) / H) : Math.min((visW * (portrait ? 0.84 : 0.7)) / W, (visH * (hasTitle ? 0.4 : 0.5)) / H);
+    // in a photo the pieces come from the skyline: just above the top edge of the sign (about a fifth down the picture)
+    const horizon = photo ? (0.31 * H * k) / (visH / 2) : HORIZON;
 
     scene.add(new THREE.AmbientLight(0xffffff, Math.PI * 0.74));
     const light = new THREE.DirectionalLight(0xffffff, Math.PI * 0.42);
@@ -192,6 +202,74 @@ export const Logos3DBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
     const center: { x: number; y: number }[] = [];
     const size: { w: number; h: number }[] = [];
     let loaded = 0;
+    const total = pieces.length + (photo ? 1 : 0);
+    const finish = () => {
+      if (++loaded !== total || cancelled) return;
+      let dust: THREE.Points | null = null;
+      const dustBase = new Float32Array(140 * 3);
+      if (!photo) {
+        // drifting dust gives the depth something to measure against
+        const N = 140;
+        const rd = rng(7);
+        for (let d = 0; d < N; d++) {
+          dustBase[d * 3] = (rd() - 0.5) * visW * 3;
+          dustBase[d * 3 + 1] = (rd() - 0.35) * visH * 2;
+          dustBase[d * 3 + 2] = rd() * 140 - 120;
+        }
+        const dgeo = new THREE.BufferGeometry();
+        dgeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+        const dc = document.createElement("canvas");
+        dc.width = dc.height = 32;
+        const dg = dc.getContext("2d")!;
+        const rad = dg.createRadialGradient(16, 16, 0, 16, 16, 16);
+        rad.addColorStop(0, "rgba(255,255,255,1)");
+        rad.addColorStop(1, "rgba(255,255,255,0)");
+        dg.fillStyle = rad;
+        dg.fillRect(0, 0, 32, 32);
+        dust = new THREE.Points(
+          dgeo,
+          new THREE.PointsMaterial({ color: new THREE.Color(accent), size: 0.5, map: new THREE.CanvasTexture(dc), transparent: true, opacity: 0.55, depthWrite: false, sizeAttenuation: true }),
+        );
+        scene.add(dust);
+      }
+      rig.current = {
+        renderer, scene, camera, groups, center, size, light, dust, dustBase, horizon, k, yOff, visH, visW,
+        dispose: () => {
+          renderer.dispose();
+          bgTex.dispose();
+        },
+      };
+      setReady(true);
+    };
+    if (photo) {
+      // the clean wall: always behind everything, whatever the distance of the flying pieces
+      loader.load(
+        staticFile(s.plate!),
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = maxAniso;
+          const plane = new THREE.Mesh(new THREE.PlaneGeometry(W * k, H * k), new THREE.MeshBasicMaterial({ map: tex, depthTest: false, depthWrite: false, fog: false }));
+          plane.renderOrder = -10;
+          plane.position.y = yOff;
+          scene.add(plane);
+          // where the photo does not fill the frame, a darkened, blurred copy of it continues the picture
+          const img = tex.image as CanvasImageSource & { width: number; height: number };
+          const c = document.createElement("canvas");
+          c.width = 512;
+          c.height = Math.round(512 * (height / width));
+          const cg = c.getContext("2d")!;
+          const cover = Math.max(c.width / img.width, c.height / img.height) * 1.2;
+          cg.filter = "blur(18px) brightness(0.7)";
+          cg.drawImage(img, (c.width - img.width * cover) / 2, (c.height - img.height * cover) / 2, img.width * cover, img.height * cover);
+          const t2 = new THREE.CanvasTexture(c);
+          t2.colorSpace = THREE.SRGBColorSpace;
+          scene.background = t2;
+          finish();
+        },
+        undefined,
+        (e) => cancelRender(new Error(`Could not load the photo: ${String(e)}`)),
+      );
+    }
     const failed = (e: unknown) => cancelRender(new Error(`Could not load a logo piece: ${String(e)}`));
     pieces.forEach((p, i) => {
       loader.load(
@@ -209,60 +287,30 @@ export const Logos3DBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
           for (let L = 0; L < LAYERS; L++) {
             const front = L === 0;
             const shade = front ? 1 : 0.34 + 0.2 * (1 - L / LAYERS);
-            const mat = new THREE.MeshStandardMaterial({
-              map: tex,
-              color: new THREE.Color(shade, shade, shade),
-              roughness: front ? 0.34 : 0.7,
-              metalness: 0,
-              alphaTest: 0.5,
-              alphaToCoverage: true,
-              fog: true,
-            });
+            // photo: unlit, so the landed letter is exactly the photographed pixels; logo: lit, so it catches the sweeping light
+            const mat: THREE.Material = photo
+              ? new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(shade, shade, shade), transparent: front, alphaTest: front ? 0.02 : 0.5, alphaToCoverage: !front, fog: false })
+              : new THREE.MeshStandardMaterial({
+                  map: tex,
+                  color: new THREE.Color(shade, shade, shade),
+                  roughness: front ? 0.34 : 0.7,
+                  metalness: 0,
+                  alphaTest: 0.5,
+                  alphaToCoverage: true,
+                  fog: true,
+                });
             const m = new THREE.Mesh(geo, mat);
             m.position.z = -(thick * L) / (LAYERS - 1);
             grp.add(m);
           }
-          grp.position.z = thick / 2; // the front face sits at z = 0 when assembled
+          // the front face sits at z = 0 when assembled, the slab goes back from there
           const holder = new THREE.Group();
           holder.add(grp);
           groups[i] = holder;
           center[i] = { x: (p.x + p.w / 2 - W / 2) * k, y: -(p.y + p.h / 2 - H / 2) * k + yOff };
           size[i] = { w, h };
           scene.add(holder);
-          if (++loaded === pieces.length && !cancelled) {
-            // drifting dust gives the depth something to measure against
-            const N = 140;
-            const dustBase = new Float32Array(N * 3);
-            const rd = rng(7);
-            for (let d = 0; d < N; d++) {
-              dustBase[d * 3] = (rd() - 0.5) * visW * 3;
-              dustBase[d * 3 + 1] = (rd() - 0.35) * visH * 2;
-              dustBase[d * 3 + 2] = rd() * 140 - 120;
-            }
-            const dgeo = new THREE.BufferGeometry();
-            dgeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-            const dc = document.createElement("canvas");
-            dc.width = dc.height = 32;
-            const dg = dc.getContext("2d")!;
-            const rad = dg.createRadialGradient(16, 16, 0, 16, 16, 16);
-            rad.addColorStop(0, "rgba(255,255,255,1)");
-            rad.addColorStop(1, "rgba(255,255,255,0)");
-            dg.fillStyle = rad;
-            dg.fillRect(0, 0, 32, 32);
-            const dust = new THREE.Points(
-              dgeo,
-              new THREE.PointsMaterial({ color: new THREE.Color(accent), size: 0.5, map: new THREE.CanvasTexture(dc), transparent: true, opacity: 0.55, depthWrite: false, sizeAttenuation: true }),
-            );
-            scene.add(dust);
-            rig.current = {
-              renderer, scene, camera, groups, center, size, light, dust, dustBase, k, yOff, visH, visW,
-              dispose: () => {
-                renderer.dispose();
-                bgTex.dispose();
-              },
-            };
-            setReady(true);
-          }
+          finish();
         },
         undefined,
         failed,
@@ -274,18 +322,19 @@ export const Logos3DBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
       rig.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pieces.length, width, height]);
+  }, [pieces.length, width, height, photo]);
 
   // draw this frame
   useLayoutEffect(() => {
     const r = rig.current;
     if (!ready || !r) return;
     const time = frame / fps;
-    const { camera, renderer, scene, groups, center, light, dust, dustBase, visH, visW } = r;
+    const { camera, renderer, scene, groups, center, light, dust, dustBase, visH, visW, horizon } = r;
 
     // camera: starts a little to the side and a little back, settles straight in front of the logo
     const settle = easeInOut(clamp01(time / Math.max(1, lastLand + 0.4)));
-    camera.position.set((1 - settle) * 1.1, (1 - settle) * 0.45 + 0.05, DIST + (1 - settle) * 1.6);
+    // (a photo only drifts a little, so it fills the frame almost from the start)
+    camera.position.set((1 - settle) * (photo ? 0.5 : 1.1), (1 - settle) * (photo ? 0.2 : 0.45) + 0.05, DIST + (1 - settle) * (photo ? 0.5 : 1.6));
     camera.lookAt(0, r.yOff * 0.6, 0);
 
     // light: from the upper right, sweeping once across the logo after everything has landed
@@ -298,10 +347,10 @@ export const Logos3DBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
       const p = clamp01((time - pl.startT) / Math.max(0.01, pl.landT - pl.startT));
       const e = easeOut(p);
       const fin = center[i];
-      const z0 = FAR_Z;
+      const z0 = photo ? FAR_Z_PHOTO : FAR_Z;
       const depthScale = (DIST - z0) / DIST;
       const sx = pl.sx * (visW / 2) * depthScale;
-      const sy = (HORIZON + pl.sy) * (visH / 2) * depthScale;
+      const sy = (horizon + pl.sy) * (visH / 2) * depthScale;
       // straight path from the horizon to the final spot, plus a loop around that path
       const env = Math.pow(Math.max(0, 4 * e * (1 - e)), 0.85);
       const ang = pl.theta0 + pl.dir * pl.turns * Math.PI * 2 * e;
@@ -315,14 +364,18 @@ export const Logos3DBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
       const pulse = 1 + 0.07 * Math.sin(Math.PI * q) * (1 - q);
       grp.scale.setScalar(pulse);
       grp.visible = time >= pl.startT - 0.001;
+      // once it has landed in a photo only the front face is left: exactly the photographed pixels
+      if (photo) grp.children[0].children.forEach((m, li) => li > 0 && (m.visible = p < 1));
     });
 
     // dust drifts towards the camera
-    const pos = dust.geometry.getAttribute("position") as THREE.BufferAttribute;
-    for (let d = 0; d < pos.count; d++) {
-      pos.setXYZ(d, dustBase[d * 3], dustBase[d * 3 + 1], ((dustBase[d * 3 + 2] + 120 + time * 9) % 140) - 120);
+    if (dust) {
+      const pos = dust.geometry.getAttribute("position") as THREE.BufferAttribute;
+      for (let d = 0; d < pos.count; d++) {
+        pos.setXYZ(d, dustBase[d * 3], dustBase[d * 3 + 1], ((dustBase[d * 3 + 2] + 120 + time * 9) % 140) - 120);
+      }
+      pos.needsUpdate = true;
     }
-    pos.needsUpdate = true;
 
     renderer.render(scene, camera);
     if (handle !== null && !released.current) {

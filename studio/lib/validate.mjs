@@ -7,7 +7,7 @@ export const FORMATS = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [108
 export const THEMES = ["warm-light", "night", "clean-blue"];
 export const SCENE_TYPES = ["title", "section", "bullets", "image", "animate", "clip", "logos3d", "stat", "steps", "compare", "quote", "cta"];
 export const EFFECTS = ["auto", "characters", "bounce"];
-export const PIECES = ["letters", "whole"];
+export const PIECES = ["letters", "whole", "sign"];
 export const DEFAULT_VOICE = "af_heart";
 export const FINISH_LOOKS = ["clean", "film", "glow"]; // see lib/finish.mjs
 
@@ -19,7 +19,7 @@ const SCENE_KEYS = {
   image: ["eyebrow", "title", "subtitle", "image", "label", "ring"],
   animate: ["image", "effect", "direction"],
   clip: ["eyebrow", "title", "video", "start"],
-  logos3d: ["title", "image", "pieces"],
+  logos3d: ["title", "image", "pieces", "direction"],
   stat: ["eyebrow", "title", "subtitle", "value", "label", "note"],
   steps: ["eyebrow", "title", "subtitle", "steps"],
   compare: ["eyebrow", "title", "subtitle", "left", "right"],
@@ -185,6 +185,7 @@ export function validateVideo(raw, { jobDir } = {}) {
         else if (jobDir && !fs.existsSync(path.join(jobDir, "assets", sc.image))) err(`${w}: logo "${sc.image}" was not found in assets/. The 3D scene needs the real logo picture.`);
         else out.image = sc.image;
         const pieces = sc.pieces ?? "letters";
+        if (sc.direction !== undefined) text("direction", { max: 300 });
         if (!PIECES.includes(pieces)) err(`${w}: "pieces" must be one of ${PIECES.join(", ")} (got ${JSON.stringify(sc.pieces)}).`);
         else out.pieces = pieces;
         if (out.duration !== undefined && out.duration < 6) warn(`${w}: the flight needs about 6 to 12 seconds; a shorter "duration" makes it rush.`);

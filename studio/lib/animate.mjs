@@ -159,7 +159,7 @@ export async function locateLetters(photoPath, direction, { onStatus = () => {} 
 }
 
 // ------------------------------------------------------------------ 2 + 3. cut and animate (cached)
-function groupsFile(plan, photoAbs) {
+export function groupsFile(plan, photoAbs) {
   const seen = new Map();
   const unique = (base, prefix, i) => {
     const safe = base.replace(/[^A-Za-z0-9]/g, "") || "x";
