@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { groupsFile, locateLetters } from "./animate.mjs";
 import { ROOT, TTS_PY } from "./env.mjs";
 
-export const LOGOS3D_VERSION = 3; // bump when logo_pieces.py changes in a way that should redo cached cuts
+export const LOGOS3D_VERSION = 4; // bump when logo_pieces.py changes in a way that should redo cached cuts
 const PY_DIR = path.join(ROOT, "studio", "py");
 const PY = path.join(PY_DIR, "logo_pieces.py");
 
@@ -38,14 +38,22 @@ function run(cmd, args) {
  */
 async function cutSign(s, photo, dir, step) {
   const direction = [s.direction, "Only the lettering and the decorative bars of the main shop sign. No other objects, no camera move, no overlays."].filter(Boolean).join(" ");
-  const key = sha(fs.readFileSync(photo), direction, "sign", LOGOS3D_VERSION);
-  const keyFile = path.join(dir, "sign.key");
-  const done = path.join(dir, "cut", "sprites.json");
-  if (!fs.existsSync(done) || !fs.existsSync(keyFile) || fs.readFileSync(keyFile, "utf8") !== key) {
+  // 1. where are the letters? (Claude; kept until the photo or the wish changes)
+  const planKey = sha(fs.readFileSync(photo), direction, "sign-plan");
+  const planKeyFile = path.join(dir, "plan.key");
+  const groups = path.join(dir, "groups.json");
+  if (!fs.existsSync(groups) || !fs.existsSync(planKeyFile) || fs.readFileSync(planKeyFile, "utf8") !== planKey) {
     step(0.05, "Claude is looking for the letters of the sign");
     const plan = await locateLetters(photo, direction, { onStatus: (m) => step(0.08, m) });
     plan.objects = []; // only the sign: the wall and everything else stays as photographed
-    fs.writeFileSync(path.join(dir, "groups.json"), JSON.stringify(groupsFile(plan, photo), null, 1));
+    fs.writeFileSync(groups, JSON.stringify(groupsFile(plan, photo), null, 1));
+    fs.writeFileSync(planKeyFile, planKey);
+  }
+  // 2. cut them out and repaint the wall (redone when the cutting code changes)
+  const key = sha(planKey, fs.readFileSync(groups), "sign-cut", LOGOS3D_VERSION);
+  const keyFile = path.join(dir, "sign.key");
+  const done = path.join(dir, "cut", "sprites.json");
+  if (!fs.existsSync(done) || !fs.existsSync(keyFile) || fs.readFileSync(keyFile, "utf8") !== key) {
     step(0.3, "Cutting the letters out and repainting the wall");
     await run(TTS_PY, ["-I", path.join(PY_DIR, "sign_cut.py"), dir]);
     fs.writeFileSync(keyFile, key);

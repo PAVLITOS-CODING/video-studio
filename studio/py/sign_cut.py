@@ -296,6 +296,64 @@ def make_plate(im, cover, rough):
     return out.astype(np.uint8), cover_u8
 
 
+def sky_mask(im):
+    """The blue sky that touches the top edge of the photo."""
+    hsv = cv2.cvtColor(im, cv2.COLOR_BGR2HSV)
+    skylike = ((hsv[..., 0] >= 85) & (hsv[..., 0] <= 125) & (hsv[..., 1] >= 18) & (hsv[..., 2] >= 200)).astype(np.uint8)
+    _, sl = cv2.connectedComponents(skylike, connectivity=8)
+    return np.isin(sl, list(set(np.unique(sl[0:5, :])) - {0}))
+
+
+def make_plate_surface(im, letters, rough):
+    """Remove the sign by replacing the wall under and between its letters with wall measured around it.
+
+    The letters leave soft shadows and dark edges that a plain fill from the nearest neighbours copies back in (dark ghosts of
+    the letters). So: (1) cover the letters, their shadows, the gaps between them and every counter, generously; (2) measure
+    the wall only in a ring well outside that cover (plain wall pixels, no sky, no ceiling, no letters); (3) fill the cover from
+    that ring, coarse to fine, blending smoothly between scales so there are no seams; (4) add the wall's own grain.
+    Returns (plate, cover) or None when there is not enough wall to measure.
+    """
+    H, W = im.shape[:2]
+    c8 = letters.astype(np.uint8) * 255
+    # shadows fall down and to the right: stretch the cover that way as well
+    spread = np.maximum.reduce([c8, np.roll(np.roll(c8, 8, 0), 6, 1), np.roll(np.roll(c8, 16, 0), 12, 1), np.roll(np.roll(c8, 26, 0), 20, 1)])
+    cover = cv2.dilate(spread, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (47, 47)))
+    cover = cv2.morphologyEx(cover, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (81, 81)))
+    cnts, _ = cv2.findContours(cover, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    cover = np.zeros_like(cover)
+    cv2.drawContours(cover, cnts, -1, 255, -1)  # counters and gaps inside the sign are covered too
+    sky = cv2.dilate(sky_mask(im).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+    cover[sky] = 0  # never paint over the sky
+
+    hsv = cv2.cvtColor(im, cv2.COLOR_BGR2HSV)
+    hh, ss, vv = hsv[..., 0].astype(int), hsv[..., 1].astype(int), hsv[..., 2].astype(int)
+    wall = (ss < 28) & (vv > 110) & (vv < 215) & ~((hh >= 10) & (hh <= 35) & (ss >= 20)) & ~sky
+    near = cv2.dilate(cover, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * 38 + 1, 2 * 38 + 1))) > 0
+    near |= cv2.dilate(sky.astype(np.uint8), np.ones((31, 31), np.uint8)) > 0  # the bright edge of the roof is not wall either
+    ring = cv2.erode((wall & ~near).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
+    if float(ring.sum()) < 4000:
+        print("wall fill: not enough plain wall around the sign, using the neighbour fill")
+        return None
+
+    sc = 4
+    sw, sh = W // sc, H // sc
+    wk = cv2.resize(ring, (sw, sh), interpolation=cv2.INTER_AREA)
+    num = cv2.resize(im, (sw, sh), interpolation=cv2.INTER_AREA).astype(np.float32) * wk[..., None]
+    fill = None
+    for sigma in (64, 32, 16, 8, 4):  # coarse first; each finer scale takes over where it has enough wall nearby
+        den = cv2.GaussianBlur(wk, (0, 0), sigma)
+        est = cv2.GaussianBlur(num, (0, 0), sigma) / np.maximum(den, 1e-9)[..., None]
+        a = np.clip(den / 0.35, 0.0, 1.0)[..., None]
+        fill = est if fill is None else fill * (1 - a) + est * a
+    fill = cv2.GaussianBlur(cv2.resize(fill, (W, H), interpolation=cv2.INTER_CUBIC), (0, 0), 3)
+    rng = np.random.RandomState(1)
+    fill = np.clip(fill + rng.normal(0, rough, (H, W, 1)).astype(np.float32), 0, 255)
+    soft = cv2.GaussianBlur(cover, (0, 0), 3.0).astype(np.float32)[..., None] / 255.0
+    out = im.astype(np.float32) * (1 - soft) + fill * soft
+    print(f"wall fill: measured on {int(ring.sum())} wall pixels")
+    return out.astype(np.uint8), cover
+
+
 def main():
     job = sys.argv[1]
     spec, im = load(job)
@@ -356,7 +414,8 @@ def main():
         resid = im.astype(np.float32) - cv2.GaussianBlur(im, (0, 0), 3).astype(np.float32)
         rough = float(resid[wall].std()) if wall.sum() > 1000 else 2.0
         print("wall grain:", round(rough, 2))
-        plate, _ = make_plate(im, letters_cover, rough)
+        made = make_plate_surface(im, letters_cover, rough)
+        plate = made[0] if made else make_plate(im, letters_cover, rough)[0]
     if objects_cover.any():
         plate = fill_generic(plate, objects_cover)
     cv2.imwrite(os.path.join(out, "plate.png"), plate)
