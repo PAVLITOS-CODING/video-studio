@@ -1,4 +1,6 @@
 // Video Studio front-end: plain JS, no build step.
+import { EditRoom } from "./editroom.js";
+
 const $app = document.getElementById("app");
 const $busy = document.getElementById("busy-pill");
 const $toast = document.getElementById("toast");
@@ -26,6 +28,21 @@ let timer = null;
 let current = null; // job id on screen
 let renderKey = "";
 let showReviewInDone = false;
+let room = null; // the live edit room, kept while a video is being made
+
+function leaveRoom() {
+  room?.destroy();
+  room = null;
+}
+const setCrumb = (t) => (document.getElementById("crumb").innerHTML = `xFlow / Projects${t ? ` / <b>${esc(t)}</b>` : ""}`);
+const dotOf = (st) => (["writing", "previewing", "building"].includes(st) ? "live" : st === "done" ? "done" : st === "review" ? "review" : st === "error" ? "error" : "");
+function renderSide() {
+  const nav = document.getElementById("side-jobs");
+  nav.innerHTML = state.jobs.slice(0, 14).map((j) => `<a class="sj ${j.id === current ? "on" : ""}" data-id="${esc(j.id)}"><i class="${dotOf(j.status)}"></i><span>${esc(j.title)}</span></a>`).join("") || '<span class="muted" style="padding:6px 10px;font-size:13px">No projects yet</span>';
+  nav.querySelectorAll(".sj").forEach((el) => (el.onclick = () => openJob(el.dataset.id)));
+  const ok = state.checks.filter((c) => c.ok).length;
+  document.getElementById("side-foot").innerHTML = `<div class="${ok === state.checks.length ? "ok" : "no"}">● Engine ${ok === state.checks.length ? "ready" : `needs setup (${state.checks.length - ok})`}</div><div class="${state.editor ? "ok" : "no"}">● xFlow editor ${state.editor ? "installed" : "not installed"}</div>`;
+}
 
 const KINDS = {
   explainer: { name: "Explainer", desc: "Explain a product or idea (widescreen)", format: "16:9" },
@@ -45,20 +62,23 @@ async function refreshStatus() {
     state = await api("/api/status");
   } catch {}
   $busy.hidden = !state.busy;
+  renderSide();
 }
 
 async function showHome() {
+  leaveRoom();
   current = null;
   clearTimeout(timer);
   location.hash = "";
   await refreshStatus();
+  setCrumb("");
   const missing = state.checks.filter((c) => !c.ok);
   $app.innerHTML = `
     ${missing.length ? `<div class="banner bad"><b>Setup needed on this PC:</b><br>${missing.map((c) => `• ${esc(c.label)}: ${esc(c.fix)}`).join("<br>")}</div>` : ""}
-    <h1>What video do you want to make?</h1>
-    <p class="lead">Add your photos and videos, say what you want, and we do the rest: script, voice, music, captions, animation.</p>
-    <div class="actions"><button class="btn" id="new">＋ Make a video</button></div>
-    ${state.jobs.length ? `<h2 style="margin-top:44px">Your videos</h2><div class="jobs">${state.jobs.map((j) => jobCard(j)).join("")}</div>` : ""}`;
+    <div class="actions" style="justify-content:space-between;align-items:flex-start;margin:0 0 22px">
+      <div><h1>Projects</h1><p class="lead" style="margin:0">Add your photos and videos, say what you want, and watch xFlow edit it: script, cuts, voice, music, captions, animation.</p></div>
+      <button class="btn" id="new">＋ New video</button></div>
+    ${state.jobs.length ? `<div class="jobs">${state.jobs.map((j) => jobCard(j)).join("")}</div>` : `<div class="empty"><h2>No projects yet</h2><p>Press “New video” to start.</p></div>`}`;
   document.getElementById("new").onclick = showForm;
   document.querySelectorAll(".job").forEach((el) => (el.onclick = () => openJob(el.dataset.id)));
 }
@@ -85,15 +105,18 @@ const KIND_OF = (f) => (/^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv)$/i.
 const fmtMB = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1024 ** 2))} MB`);
 
 function showForm() {
+  leaveRoom();
   current = null;
   clearTimeout(timer);
   location.hash = "";
+  setCrumb("New video");
+  renderSide();
   if (form.draft) api(`/api/jobs/${form.draft}/delete`, {}).catch(() => {}); // an earlier unfinished draft
   Object.assign(form, { draft: null, items: [], uploading: false });
   const voiceOpts = Object.entries(state.voices).map(([k, v]) => `<option value="${k}" ${k === form.voice ? "selected" : ""}>${esc(v)}</option>`).join("");
   const chips = (id, list, cur) => `<div class="chips" id="${id}">${list.map(([k, t]) => `<div class="chip ${String(k) === String(cur) ? "on" : ""}" data-k="${k}">${t}</div>`).join("")}</div>`;
   $app.innerHTML = `
-    <h1>Make a video</h1>
+    <h1>New video</h1>
     <p class="lead">Add your photos, videos and music (as many as you like), say what you want, and we make it. Photos can be animated too.</p>
 
     <div class="card"><h2><span class="num">1</span>Your photos, videos and music <span class="muted">(optional)</span></h2>
@@ -282,10 +305,7 @@ function renderAnimateJob(job) {
   const a = job.animate ?? {};
   const plan = job.plan;
   if (job.status === "building") {
-    $app.innerHTML = `<div class="card working"><div class="spinner"></div><h2>Animating your photo…</h2>
-      <p class="muted">Claude plans the motion first, then everything is cut out and animated on your PC. About 3 to 6 minutes.</p>
-      <p id="pmsg">${esc(job.progress?.msg ?? "")}</p><div class="bar"><div id="pbar"></div></div></div>`;
-    updateProgress(job);
+    showWorking(job, "", "Claude plans the motion first, then everything is cut out and animated on your PC. About 3 to 6 minutes.");
     return;
   }
   const redoForm = `<div class="card" style="margin-top:20px"><h2>Try something different</h2>
@@ -357,6 +377,7 @@ async function openJob(id) {
   showReviewInDone = false;
   showRedo = false;
   location.hash = id;
+  renderSide();
   await pollJob();
 }
 
@@ -374,7 +395,10 @@ async function pollJob() {
   if (key !== renderKey) {
     renderKey = key;
     renderJob(job);
-  } else updateProgress(job);
+  } else {
+    updateProgress(job);
+    room?.sync(job);
+  }
   if (["writing", "previewing", "building"].includes(job.status)) timer = setTimeout(pollJob, 1200);
 }
 
@@ -389,13 +413,28 @@ function updateProgress(job) {
   if (b && job.progress) b.style.width = `${Math.round(Math.max(0.03, job.progress.pct ?? 0) * 100)}%`;
 }
 
+/** The live edit room (monitor, activity, multi-cursor timeline) plus the real progress line underneath. */
+function showWorking(job, stepperHtml, note) {
+  const strip = `<div class="card" style="margin-top:12px;padding:12px 16px"><p id="pmsg" style="margin:0">${esc(job.progress?.msg ?? "")}</p><div class="bar" style="max-width:none;margin-top:10px"><div id="pbar"></div></div><p class="hint" style="margin:8px 0 0">${esc(note)}</p></div>`;
+  if (room && room.jobId === job.id && document.getElementById("room")) {
+    document.getElementById("stepper-slot").innerHTML = stepperHtml;
+  } else {
+    leaveRoom();
+    $app.innerHTML = `<div id="stepper-slot">${stepperHtml}</div><div class="room" id="room"></div>${strip}`;
+    room = new EditRoom(document.getElementById("room"), job);
+  }
+  room.sync(job);
+  updateProgress(job);
+}
+
 function renderJob(job) {
+  setCrumb(job.title ?? "");
+  if (!["writing", "previewing", "building"].includes(job.status)) leaveRoom();
   if (job.kind === "animate") return renderAnimateJob(job);
   const title = esc(job.title ?? "Your video");
   if (["writing", "previewing", "building"].includes(job.status)) {
-    const what = { writing: ["Claude is writing your script…", "This usually takes less than a minute."], previewing: ["Drawing your scenes…", "The first time on a PC can take a minute."], building: ["Making your video…", "Recording the voice, mixing the music, rendering. This takes about 1 to 3 minutes."] }[job.status];
-    $app.innerHTML = `${stepper(job.status)}<div class="card working"><div class="spinner"></div><h2>${what[0]}</h2><p class="muted">${what[1]}</p><p id="pmsg">${esc(job.progress?.msg ?? "")}</p><div class="bar"><div id="pbar"></div></div></div>`;
-    updateProgress(job);
+    const what = { writing: "Claude is writing your script. This usually takes less than a minute.", previewing: "Drawing your scenes. The first time on a PC can take a minute.", building: "Recording the voice, mixing the music, rendering. This takes about 1 to 3 minutes." }[job.status];
+    showWorking(job, stepper(job.status), what);
     return;
   }
   if (job.status === "error") {
@@ -467,6 +506,7 @@ async function delJob(id) {
   try { await api(`/api/jobs/${id}/delete`, {}); toast("Deleted"); showHome(); } catch (e) { toast(e.message); }
 }
 
+document.getElementById("side-new").onclick = () => showForm();
 document.getElementById("home-link").onclick = (e) => (e.preventDefault(), showHome());
 setInterval(() => refreshStatus(), 4000);
 refreshStatus().then(() => (location.hash.length > 1 ? openJob(location.hash.slice(1)) : showHome()));
