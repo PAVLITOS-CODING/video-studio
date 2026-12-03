@@ -8,8 +8,9 @@ export const THEMES = ["warm-light", "night", "clean-blue"];
 export const SCENE_TYPES = ["title", "section", "bullets", "image", "animate", "stat", "steps", "compare", "quote", "cta"];
 export const EFFECTS = ["auto", "characters", "bounce"];
 export const DEFAULT_VOICE = "af_heart";
+export const FINISH_LOOKS = ["clean", "film", "glow"]; // see lib/finish.mjs
 
-const TOP_KEYS = ["title", "format", "theme", "accent", "brand", "voice", "speed", "music", "captions", "scenes"];
+const TOP_KEYS = ["title", "format", "theme", "accent", "brand", "voice", "speed", "music", "captions", "finish", "scenes"];
 const SCENE_KEYS = {
   title: ["eyebrow", "title", "subtitle"],
   section: ["eyebrow", "title", "subtitle", "value"],
@@ -49,6 +50,7 @@ export function validateVideo(raw, { jobDir } = {}) {
     speed: raw.speed ?? 1.0,
     music: raw.music ?? true,
     captions: raw.captions ?? true,
+    finish: raw.finish ?? false,
     scenes: [],
   };
   if (!isStr(raw.title)) warn('"title" (the project name) is missing; using "Untitled video".');
@@ -70,6 +72,7 @@ export function validateVideo(raw, { jobDir } = {}) {
   if (!isNum(v.speed) || v.speed < 0.7 || v.speed > 1.3) err('"speed" must be a number between 0.7 and 1.3.');
   if (!(typeof v.music === "boolean" || isStr(v.music))) err('"music" must be true, false, or a file name from assets/.');
   if (typeof v.captions !== "boolean") err('"captions" must be true or false.');
+  if (!(v.finish === false || FINISH_LOOKS.includes(v.finish))) err(`"finish" must be false or one of ${FINISH_LOOKS.map((x) => JSON.stringify(x)).join(", ")} (got ${JSON.stringify(v.finish)}).`);
 
   if (!Array.isArray(raw.scenes) || raw.scenes.length === 0) {
     err('"scenes" must be a list with at least one scene.');

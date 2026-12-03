@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { concurrency, DEFAULT_MUSIC, REMOTION_DIR, requireRemotion, TTS_PY, ROOT } from "./env.mjs";
 import { prepareAnimations } from "./animate.mjs";
 import { buildProps, estimateSeconds, toSrt } from "./timeline.mjs";
+import { finishAvailable, finishVideo } from "./finish.mjs";
 import { validateVideo } from "./validate.mjs";
 
 const noop = () => {};
@@ -189,6 +190,19 @@ export async function build(jobDir, emit = noop) {
     onProgress: ({ progress }) => emit({ stage: "render", pct: progress, msg: `Rendering video ${Math.round(progress * 100)}%` }),
   });
 
+  // Optional polish through Concat (60 fps, grain, glow...). Its output is already broadcast range.
+  let finished = null;
+  if (video.finish) {
+    if (!finishAvailable()) warnings.push(`"finish": "${video.finish}" was skipped because Concat is not installed (see studio/AUTHORING.md).`);
+    else {
+      try {
+        finished = await finishVideo({ input: silent, output: path.join(work, "finished.mp4"), workDir: path.join(work, "finish"), preset: video.finish, emit });
+      } catch (e) {
+        warnings.push(`"finish" failed and was skipped: ${e.message}`);
+      }
+    }
+  }
+
   emit({ stage: "finish", pct: 0, msg: "Finishing the file" });
   const slug = (video.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "video").slice(0, 50);
   const outDir = path.join(jobDir, "output");
@@ -196,13 +210,17 @@ export async function build(jobDir, emit = noop) {
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
   const base = path.join(outDir, `${slug}-${stamp}`);
   // Remotion's JPEG frames are full-range; convert to broadcast range so colours match everywhere.
-  await run("ffmpeg", [
-    "-y", "-v", "error", "-i", silent, "-i", mix,
-    "-vf", "scale=in_range=pc:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p",
-    "-c:v", "libx264", "-crf", "16", "-preset", "medium",
-    "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
-    "-c:a", "copy", "-movflags", "+faststart", "-shortest", `${base}.mp4`,
-  ]);
+  if (finished) {
+    await run("ffmpeg", ["-y", "-v", "error", "-i", finished, "-i", mix, "-c:v", "copy", "-c:a", "copy", "-movflags", "+faststart", "-shortest", `${base}.mp4`]);
+  } else {
+    await run("ffmpeg", [
+      "-y", "-v", "error", "-i", silent, "-i", mix,
+      "-vf", "scale=in_range=pc:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p",
+      "-c:v", "libx264", "-crf", "16", "-preset", "medium",
+      "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+      "-c:a", "copy", "-movflags", "+faststart", "-shortest", `${base}.mp4`,
+    ]);
+  }
   fs.writeFileSync(`${base}.srt`, toSrt(props));
   await run("ffmpeg", ["-y", "-v", "error", "-ss", "2", "-i", `${base}.mp4`, "-frames:v", "1", "-q:v", "3", `${base}.jpg`]).catch(() => {});
   emit({ stage: "finish", pct: 1, msg: "Done" });

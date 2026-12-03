@@ -6,11 +6,15 @@
 //   node studio/cli.mjs build    <job-folder>      the real video
 //   node studio/cli.mjs animate  <photo> "what the letters should do" [--seconds 10] [--format 9:16] [--preview]
 //                                          a photo of a sign/logo -> a video where its letters come alive
+//   node studio/cli.mjs finish   <video.mp4> [--preset film|glow|clean] [--fps 60] [--out file.mp4]
+//                                          polish an existing video through Concat (needs Concat installed)
 // Add --json to get one JSON object per line (used by the UI).
 import fs from "node:fs";
 import path from "node:path";
 import { doctor, JOBS_DIR } from "./lib/env.mjs";
+import os from "node:os";
 import { build, loadJob, newJobDir, preview } from "./lib/pipeline.mjs";
+import { finishVideo } from "./lib/finish.mjs";
 
 const [cmd, target, ...rest] = process.argv.slice(2);
 const json = rest.includes("--json") || target === "--json";
@@ -64,8 +68,23 @@ try {
     const result = await fn(dir, (e) => say({ event: "progress", ...e }));
     if (json) console.log(JSON.stringify({ event: "done", cmd, job: id, ...result }));
     else console.log("\nDone:", JSON.stringify({ job: id, ...result }, null, 2));
+  } else if (cmd === "finish") {
+    const input = target && path.resolve(target);
+    if (!input || !fs.existsSync(input)) throw new Error("Usage: node studio/cli.mjs finish <video.mp4> [--preset film|glow|clean] [--fps 60] [--out file.mp4]");
+    const flag = (n, d) => (rest.includes(n) ? rest[rest.indexOf(n) + 1] : d);
+    const preset = flag("--preset", "film");
+    const out = path.resolve(flag("--out", path.join(path.dirname(input), `${path.basename(input, path.extname(input))}-${preset}.mp4`)));
+    if (fs.existsSync(out)) throw new Error(`${out} already exists; choose another --out (finished exports are never overwritten).`);
+    const work = fs.mkdtempSync(path.join(os.homedir(), ".studio-finish-"));
+    try {
+      await finishVideo({ input, output: out, workDir: work, preset, fps: Number(flag("--fps", 60)), emit: (e) => say({ event: "progress", ...e }) });
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+    if (json) console.log(JSON.stringify({ event: "done", cmd, video: out }));
+    else console.log("\nDone:", out);
   } else {
-    console.log("Usage: node studio/cli.mjs <doctor|validate|preview|build|animate> [job-folder | photo] [--json]");
+    console.log("Usage: node studio/cli.mjs <doctor|validate|preview|build|animate|finish> [job-folder | photo] [--json]");
     process.exit(2);
   }
 } catch (e) {

@@ -9,6 +9,7 @@ Do NOT write React/TSX. Write a script and run the pipeline:
 3. `node studio/cli.mjs validate jobs/<id>` and fix exactly what it reports.
 4. `node studio/cli.mjs preview jobs/<id>` for storyboard stills (`jobs/<id>/work/preview/*.png`), then `node studio/cli.mjs build jobs/<id>` for the mp4 in `jobs/<id>/output/`.
 A photo of a sign/logo whose letters should come alive: use an `animate` scene (see AUTHORING.md), or directly `node studio/cli.mjs animate <photo> "what the letters should do" [--seconds 10] [--format 9:16]`. Code: `studio/lib/animate.mjs`, `studio/py/sign_cut.py`, `letters_alive.py`, `letter_characters.py`.
+Cut-outs use the free ONNX models ISNet (objects) and Real-ESRGAN (upscales photos under 1400 px), downloaded once into `tools/models/vision/` by `studio/py/vision_models.py` (checksummed; OpenCV fallback if offline). Optional finishing through Concat: `"finish"` in video.json or `node studio/cli.mjs finish` (`studio/lib/finish.mjs`).
 Most people use the web UI instead: `Start Studio.bat` (or `node studio/ui/server.mjs --open`), which does the same steps.
 
 ## If asked to improve the studio

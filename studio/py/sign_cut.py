@@ -13,8 +13,8 @@ groups.json:
   "bars":   2,                                            # number of decorative bars (0 = none)
   "objects": [ {"name":"o01_lamp","label":"lamp","box":[...],"motion":"swing","character":false} ],  # anything that is not lettering
   "camera": {"move":"push-in","amount":1}, "overlays": [{"type":"sparkles","intensity":0.6}] }  # passed on to letters_alive.py
-Letters are found by colour (face + dark sides); other objects are cut out with GrabCut inside their box.
-Everything runs on the CPU with numpy + OpenCV.
+Letters are found by colour (face + dark sides); other objects are cut out with the ISNet model (GrabCut if it is unavailable).
+Small photos are upscaled with Real-ESRGAN first. Everything runs on the CPU (numpy, OpenCV, onnxruntime).
 """
 import json
 import os
@@ -23,8 +23,11 @@ import sys
 import cv2
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vision_models  # noqa: E402  (free local ONNX models; optional, every use has an OpenCV fallback)
 
 MAX_EDGE = 2000  # the colour/size rules below are tuned for photos of about this size
+MIN_EDGE = 1400  # smaller photos are upscaled first (Real-ESRGAN), so cut-outs and the final video stay crisp
 
 
 def load(job):
@@ -34,7 +37,13 @@ def load(job):
         raise SystemExit("cannot read photo " + spec["photo"])
     H0, W0 = im.shape[:2]
     k = min(1.0, MAX_EDGE / max(H0, W0))
-    if k < 1.0:
+    if max(H0, W0) < MIN_EDGE:
+        up = vision_models.upscale4x(im)
+        if up is not None:
+            k = MIN_EDGE * 1.25 / max(H0, W0)  # 4x then down to about 1750 px, which keeps the extra detail
+            im = cv2.resize(up, (round(W0 * k), round(H0 * k)), interpolation=cv2.INTER_AREA)
+            print("photo upscaled with Real-ESRGAN:", f"{W0}x{H0} ->", f"{im.shape[1]}x{im.shape[0]}")
+    elif k < 1.0:
         im = cv2.resize(im, (round(W0 * k), round(H0 * k)), interpolation=cv2.INTER_AREA)
     H, W = im.shape[:2]
     def conv(box):
@@ -165,6 +174,29 @@ def split_touching(mask):
     return [mask & (near == k) for k in range(1, n)]
 
 
+def cut_object_isnet(crop, rect):
+    """ISNet cut-out of the main object in the box. None when the model is unavailable or the result looks wrong (GrabCut is used then)."""
+    rx, ry, rw, rh = rect
+    alpha = vision_models.cutout_alpha(crop)
+    if alpha is None:
+        return None
+    m = (alpha > 0.5).astype(np.uint8)
+    inside = np.zeros_like(m)
+    inside[ry:ry + rh, rx:rx + rw] = 1
+    m &= cv2.dilate(inside, np.ones((9, 9), np.uint8))  # the object is what the box says, not whatever else is nearby
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+    if n < 2:
+        return None
+    m = (lab == 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))).astype(np.uint8)
+    cnts, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    m = np.zeros_like(m)
+    cv2.drawContours(m, cnts, -1, 1, -1)
+    if not (0.10 * rw * rh < m.sum() < 0.97 * rw * rh):
+        return None
+    print("object cut with ISNet")
+    return m
+
+
 def cut_object(im, box):
     """Cut one object out of the photo: GrabCut inside its box (a little bigger). Falls back to an ellipse if it fails."""
     H, W = im.shape[:2]
@@ -176,6 +208,10 @@ def cut_object(im, box):
     full = np.zeros((H, W), bool)
     rect = (bx0 - x0, by0 - y0, max(2, bw), max(2, bh))
     try:
+        m = cut_object_isnet(crop, rect)
+        if m is not None:
+            full[y0:y1, x0:x1] = m.astype(bool)
+            return full
         mask = np.zeros(crop.shape[:2], np.uint8)
         bgd, fgd = np.zeros((1, 65), np.float64), np.zeros((1, 65), np.float64)
         cv2.grabCut(crop, mask, rect, bgd, fgd, 5, cv2.GC_INIT_WITH_RECT)
