@@ -63,14 +63,15 @@ export function briefPrompt(brief, files) {
     brief.audience && `Audience: ${brief.audience}`,
     brief.goal && `What viewers should do afterwards: ${brief.goal}`,
     `Kind of video: ${brief.kind}`,
-    `Length: ${LENGTHS[brief.length] ?? LENGTHS[60]}`,
+    `Length: ${LENGTHS[brief.length] ?? "as long as the material needs (a few seconds per photo; a video clip plays for its own length)"}`,
     `Format: ${brief.format}. Theme: ${brief.theme}. Voice: ${brief.voice} (these are already decided; just put them in the JSON).`,
     brief.brandName && `Brand name: ${brief.brandName}`,
     brief.accent && `Brand colour: ${brief.accent}`,
     brief.notes && `Extra notes: ${brief.notes}`,
     files.length
-      ? `Files you may use (only these):\n${files.map((f) => `- ${f.name}${f.w ? ` (${f.w}x${f.h})` : ""} - ${f.role}`).join("\n")}`
-      : "No files were provided: do not use any image scenes and do not set brand.logo.",
+      ? `Files you may use (only these):\n${files.map((f) => `- ${f.name}${f.w ? ` (${f.w}x${f.h}${f.seconds ? `, ${f.seconds} s` : ""})` : f.seconds ? ` (${f.seconds} s)` : ""} - ${f.role}`).join("\n")}`
+      : "No files were provided: do not use any image, animate or clip scenes and do not set brand.logo.",
+    brief.animate && 'The person wants their photos ANIMATED: use an animate scene for each photo that has lettering or objects that can move, and copy their notes into its "direction".',
     "\nWrite the video.json now.",
   ];
   return lines.filter(Boolean).join("\n");
@@ -83,7 +84,7 @@ export function changePrompt(currentJson, change, files) {
     "Here is the current video.json:",
     JSON.stringify(currentJson, null, 1),
     `\nThe person asks: ${change}`,
-    files.length ? `Files you may use (only these):\n${files.map((f) => `- ${f.name} - ${f.role}`).join("\n")}` : "",
+    files.length ? `Files you may use (only these):\n${files.map((f) => `- ${f.name}${f.seconds ? ` (${f.seconds} s)` : ""} - ${f.role}`).join("\n")}` : "",
     "\nApply the change. Keep everything else exactly as it is (same narration wording, same scenes) unless the change requires otherwise. Return the complete updated video.json.",
   ]
     .filter(Boolean)

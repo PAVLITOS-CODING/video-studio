@@ -56,11 +56,10 @@ async function showHome() {
   $app.innerHTML = `
     ${missing.length ? `<div class="banner bad"><b>Setup needed on this PC:</b><br>${missing.map((c) => `• ${esc(c.label)}: ${esc(c.fix)}`).join("<br>")}</div>` : ""}
     <h1>What video do you want to make?</h1>
-    <p class="lead">Describe it in your own words. We write the script, record the voice, add music and captions, and hand you a finished video.</p>
-    <div class="actions"><button class="btn" id="new">＋ Make a new video</button><button class="btn ghost" id="animate">✨ Animate a photo</button></div>
+    <p class="lead">Add your photos and videos, say what you want, and we do the rest: script, voice, music, captions, animation.</p>
+    <div class="actions"><button class="btn" id="new">＋ Make a video</button></div>
     ${state.jobs.length ? `<h2 style="margin-top:44px">Your videos</h2><div class="jobs">${state.jobs.map((j) => jobCard(j)).join("")}</div>` : ""}`;
   document.getElementById("new").onclick = showForm;
-  document.getElementById("animate").onclick = showAnimateForm;
   document.querySelectorAll(".job").forEach((el) => (el.onclick = () => openJob(el.dataset.id)));
 }
 
@@ -70,204 +69,213 @@ function jobCard(j) {
   return `<div class="job" data-id="${esc(j.id)}"><div class="im">${j.thumb ? `<img src="/files/${esc(j.id)}/output/${esc(j.thumb)}">` : label}</div><div class="tx">${esc(j.title)}<small>${label}</small></div></div>`;
 }
 
-// ---------------------------------------------------------------- new video form
-const form = { kind: "explainer", length: 60, theme: "warm-light", voice: "af_heart", files: [] };
+// ---------------------------------------------------------------- one screen for every new video
+// The person drops any number of photos, videos and music; each file is sent to the server as soon as it is chosen
+// (streamed, so large videos are fine) into a "draft" job. "Create" then sends the wishes and starts the script.
+const form = { length: 0, format: "auto", theme: "night", voice: "af_heart", draft: null, items: [], uploading: false, animate: false };
+const FORMAT_CHOICES = [["auto", "Automatic"], ["16:9", "Widescreen"], ["9:16", "Vertical"], ["1:1", "Square"]];
+const LENGTH_CHOICES = [[0, "Automatic"], [30, "30 seconds"], [60, "1 minute"], [120, "2 minutes"]];
+const WISH_EXAMPLES = [
+  "Make a short promo from these photos and clips",
+  "Explain how my product works, using my pictures",
+  "Make the letters of my logo come alive like cartoon characters",
+  "Add falling snow and sparkles to my photo, with a slow zoom in",
+];
+const KIND_OF = (f) => (/^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name) ? "video" : /^audio\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg)$/i.test(f.name) ? "audio" : /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name) ? "image" : null);
+const fmtMB = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1024 ** 2))} MB`);
 
 function showForm() {
   current = null;
   clearTimeout(timer);
+  location.hash = "";
+  if (form.draft) api(`/api/jobs/${form.draft}/delete`, {}).catch(() => {}); // an earlier unfinished draft
+  Object.assign(form, { draft: null, items: [], uploading: false });
   const voiceOpts = Object.entries(state.voices).map(([k, v]) => `<option value="${k}" ${k === form.voice ? "selected" : ""}>${esc(v)}</option>`).join("");
+  const chips = (id, list, cur) => `<div class="chips" id="${id}">${list.map(([k, t]) => `<div class="chip ${String(k) === String(cur) ? "on" : ""}" data-k="${k}">${t}</div>`).join("")}</div>`;
   $app.innerHTML = `
-    <h1>New video</h1>
-    <p class="lead">Answer a few questions. You can change everything before the video is made.</p>
+    <h1>Make a video</h1>
+    <p class="lead">Add your photos, videos and music (as many as you like), say what you want, and we make it. Photos can be animated too.</p>
 
-    <div class="card"><h2><span class="num">1</span>What is your video about?</h2>
-      <p class="hint">Write it like you would explain it to a friend. Include the main points you want people to remember.</p>
-      <textarea id="about" placeholder="Example: We sell fresh roasted coffee by subscription. I want a video that explains how it works: pick a roast, choose a schedule, and the coffee arrives at your door. Free shipping over $30."></textarea>
-      <div class="row"><div><label>Who will watch it? <span class="muted">(optional)</span></label><input type="text" id="audience" placeholder="Example: busy people who love coffee"></div>
-      <div><label>What should viewers do afterwards? <span class="muted">(optional)</span></label><input type="text" id="goal" placeholder="Example: start a subscription"></div></div>
+    <div class="card"><h2><span class="num">1</span>Your photos, videos and music <span class="muted">(optional)</span></h2>
+      <p class="hint">Photos (PNG, JPG), videos (MP4, MOV, WebM) and music (MP3, WAV, M4A). They appear in the video in this order; use the arrows to change it.</p>
+      <div class="drop" id="drop">Click to choose files, or drag them here<input type="file" id="pics" multiple hidden accept="image/png,image/jpeg,image/webp,video/*,audio/*,.mkv,.mov"></div>
+      <div class="tiles" id="tiles"></div>
     </div>
 
-    <div class="card"><h2><span class="num">2</span>What kind of video?</h2>
-      <div class="choices" id="kinds">${Object.entries(KINDS).map(([k, v]) => `<div class="choice ${k === form.kind ? "on" : ""}" data-k="${k}"><b>${v.name}</b><span>${v.desc}</span></div>`).join("")}</div>
-      <label>How long?</label>
-      <div class="chips" id="lengths">${[[30, "30 seconds"], [60, "1 minute"], [120, "2 minutes"]].map(([n, t]) => `<div class="chip ${n === form.length ? "on" : ""}" data-n="${n}">${t}</div>`).join("")}</div>
+    <div class="card"><h2><span class="num">2</span>What do you want?</h2>
+      <p class="hint">Write it like you would tell a friend, in any language. If you only added files, you can leave this empty and we make a tasteful showcase.</p>
+      <textarea id="about" placeholder="Example: A 30 second promo for my coffee shop. Show the photos, end with our opening hours."></textarea>
+      <div class="chips" id="ex" style="margin-top:12px">${WISH_EXAMPLES.map((x, i) => `<div class="chip" data-i="${i}">${esc(x)}</div>`).join("")}</div>
+      <label class="check"><input type="checkbox" id="animate" ${form.animate ? "checked" : ""}> Make my photos come alive (lettering, logos and objects move)</label>
     </div>
 
-    <div class="card"><h2><span class="num">3</span>Look and voice</h2>
+    <details class="card opts"><summary><b>Options</b> <span class="muted">shape, length, look, voice, brand</span></summary>
+      <label>Shape</label>${chips("fmt", FORMAT_CHOICES, form.format)}
+      <label>How long?</label>${chips("len", LENGTH_CHOICES, form.length)}
+      <label>Look</label>
       <div class="choices" id="themes">${Object.entries(THEMES).map(([k, t]) => `<div class="choice ${k === form.theme ? "on" : ""}" data-t="${k}"><div class="swatch" style="background:${t.bg}"><i style="width:44px;background:${t.ink}"></i><i style="width:22px;background:${t.accent}"></i></div><b>${t.name}</b></div>`).join("")}</div>
       <label>Narrator voice</label><select id="voice">${voiceOpts}</select>
-    </div>
-
-    <div class="card"><h2><span class="num">4</span>Your brand <span class="muted">(optional)</span></h2>
       <div class="row"><div><label>Brand or company name</label><input type="text" id="brandName" placeholder="Example: Northwind Coffee"></div>
-      <div><label>Main brand colour</label><input type="color" id="accent" value="#ff6a1f" style="height:48px;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:4px"><label style="font-weight:400"><input type="checkbox" id="useAccent"> Use this colour (otherwise the look's colour is used)</label></div></div>
-      <label>Logo <span class="muted">(PNG or JPG)</span></label>
-      <input type="file" id="logo" accept="image/png,image/jpeg,image/webp">
-    </div>
-
-    <div class="card"><h2><span class="num">5</span>Your pictures <span class="muted">(optional)</span></h2>
-      <p class="hint">Screenshots of your product or website. They appear in the video. No pictures? That is fine, the video will use text and graphics.</p>
-      <div class="drop" id="drop">Click to choose pictures, or drag them here<input type="file" id="pics" accept="image/png,image/jpeg,image/webp" multiple hidden></div>
-      <div class="thumbs" id="thumbs"></div>
-    </div>
-
-    <div class="card"><h2><span class="num">6</span>Anything else? <span class="muted">(optional)</span></h2>
-      <textarea id="notes" style="min-height:70px" placeholder="Example: friendly tone, mention the 30-day guarantee, don't mention competitors"></textarea>
-    </div>
+      <div><label>Main brand colour</label><input type="color" id="accent" value="#ff6a1f" style="height:48px;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:4px"><label style="font-weight:400"><input type="checkbox" id="useAccent"> Use this colour</label></div></div>
+      <p class="hint" style="margin-top:12px">To use a logo, add it above and press "Use as logo" on its tile.</p>
+      <div class="row"><div><label>Who will watch it? <span class="muted">(optional)</span></label><input type="text" id="audience"></div>
+      <div><label>What should viewers do afterwards? <span class="muted">(optional)</span></label><input type="text" id="goal"></div></div>
+      <label>Anything else? <span class="muted">(optional)</span></label><textarea id="notes" style="min-height:70px" placeholder="Example: friendly tone, mention the 30-day guarantee"></textarea>
+    </details>
 
     <div class="actions"><button class="btn" id="go">Create my video</button><button class="btn ghost" id="cancel">Cancel</button></div>
     <p class="muted">Creating the script and storyboard takes about a minute. Nothing is rendered until you approve it.</p>`;
 
-  const pick = (sel, attr, key, cast = (x) => x) =>
-    document.querySelectorAll(`${sel} > *`).forEach((el) => (el.onclick = () => {
-      form[key] = cast(el.dataset[attr]);
-      document.querySelectorAll(`${sel} > *`).forEach((x) => x.classList.toggle("on", x === el));
+  const pick = (id, key, cast) =>
+    document.querySelectorAll(`#${id} > *`).forEach((el) => (el.onclick = () => {
+      form[key] = cast(el.dataset.k ?? el.dataset.t);
+      document.querySelectorAll(`#${id} > *`).forEach((x) => x.classList.toggle("on", x === el));
     }));
-  pick("#kinds", "k", "kind");
-  pick("#lengths", "n", "length", Number);
-  pick("#themes", "t", "theme");
+  pick("fmt", "format", String);
+  pick("len", "length", Number);
+  pick("themes", "theme", String);
   document.getElementById("voice").onchange = (e) => (form.voice = e.target.value);
+  document.getElementById("animate").onchange = (e) => (form.animate = e.target.checked);
+  const about = document.getElementById("about");
+  document.querySelectorAll("#ex .chip").forEach((c) => (c.onclick = () => {
+    about.value = WISH_EXAMPLES[Number(c.dataset.i)];
+    if (/come alive|snow/i.test(about.value)) document.getElementById("animate").checked = form.animate = true;
+  }));
 
   const drop = document.getElementById("drop");
   const pics = document.getElementById("pics");
   drop.onclick = () => pics.click();
   drop.ondragover = (e) => (e.preventDefault(), drop.classList.add("over"));
   drop.ondragleave = () => drop.classList.remove("over");
-  drop.ondrop = (e) => (e.preventDefault(), drop.classList.remove("over"), addPics(e.dataTransfer.files));
-  pics.onchange = () => addPics(pics.files);
-  form.files = [];
-  document.getElementById("cancel").onclick = showHome;
+  drop.ondrop = (e) => (e.preventDefault(), drop.classList.remove("over"), addFiles(e.dataTransfer.files));
+  pics.onchange = () => (addFiles(pics.files), (pics.value = ""));
+  document.getElementById("cancel").onclick = () => (form.draft && api(`/api/jobs/${form.draft}/delete`, {}).catch(() => {}), (form.draft = null), showHome());
   document.getElementById("go").onclick = submitForm;
 }
 
-const readB64 = (file) => new Promise((res, rej) => {
-  const r = new FileReader();
-  r.onload = () => res(String(r.result).split(",")[1]);
-  r.onerror = rej;
-  r.readAsDataURL(file);
-});
+function renderTiles() {
+  const box = document.getElementById("tiles");
+  if (!box) return;
+  box.innerHTML = form.items
+    .map((it, i) => {
+      const thumb = it.kind === "image" ? `<img src="${it.url}">` : it.kind === "video" ? `<video src="${it.url}#t=0.5" muted preload="metadata"></video>` : `<div class="note">♪</div>`;
+      const meta = it.error ? `<span class="bad">${esc(it.error)}</span>` : it.status === "done" ? [it.kind === "image" ? "photo" : it.kind, it.server?.seconds ? fmtTime(it.server.seconds) : "", it.server?.w ? `${it.server.w}×${it.server.h}` : ""].filter(Boolean).join(" · ") : it.status === "uploading" ? `Uploading ${it.pct}%` : "Waiting…";
+      return `<div class="tile ${it.error ? "failed" : ""}" data-i="${i}">
+        <div class="pic">${thumb}${it.status === "uploading" ? `<div class="up"><div style="width:${it.pct}%"></div></div>` : ""}</div>
+        <div class="nm" title="${esc(it.file.name)}">${esc(it.file.name)}</div><div class="meta">${meta}</div>
+        <div class="tools"><button data-a="left" title="Earlier" ${i === 0 ? "disabled" : ""}>◀</button><button data-a="right" title="Later" ${i === form.items.length - 1 ? "disabled" : ""}>▶</button>${it.kind === "image" ? `<button data-a="logo" class="${it.logo ? "on" : ""}" title="Use as logo">Logo</button>` : ""}<button data-a="del" title="Remove">×</button></div>
+      </div>`;
+    })
+    .join("");
+  box.querySelectorAll(".tile").forEach((el) => {
+    const i = Number(el.dataset.i);
+    el.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+      const it = form.items[i];
+      const a = b.dataset.a;
+      if (a === "left" || a === "right") {
+        const j = a === "left" ? i - 1 : i + 1;
+        [form.items[i], form.items[j]] = [form.items[j], form.items[i]];
+      } else if (a === "logo") {
+        const on = !it.logo;
+        form.items.forEach((x) => (x.logo = false));
+        it.logo = on;
+      } else if (a === "del") {
+        if (it.server && form.draft) api(`/api/jobs/${form.draft}/unmedia`, { name: it.server.name }).catch(() => {});
+        if (it.xhr) it.xhr.abort();
+        URL.revokeObjectURL(it.url);
+        form.items.splice(i, 1);
+      }
+      renderTiles();
+    }));
+  });
+  const busy = form.items.filter((x) => x.status === "queued" || x.status === "uploading").length;
+  const go = document.getElementById("go");
+  if (go && !go.dataset.sending) go.textContent = busy ? `Uploading… (${busy} left)` : "Create my video";
+}
 
-async function addPics(list) {
+function uploadOne(it) {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    it.xhr = xhr;
+    it.status = "uploading";
+    it.pct = 0;
+    xhr.open("PUT", `/api/jobs/${form.draft}/media?name=${encodeURIComponent(it.file.name)}`);
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const pct = Math.round((e.loaded / e.total) * 100);
+      if (pct === it.pct) return;
+      it.pct = pct;
+      renderTiles();
+    };
+    xhr.onload = () => {
+      let j = {};
+      try { j = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status === 200) (it.status = "done"), (it.server = j);
+      else (it.status = "failed"), (it.error = j.error || `Upload failed (${xhr.status})`);
+      resolve();
+    };
+    xhr.onerror = () => ((it.status = "failed"), (it.error = "Upload failed."), resolve());
+    xhr.onabort = () => resolve();
+    xhr.send(it.file);
+  });
+}
+
+async function addFiles(list) {
+  const fresh = [];
   for (const f of list) {
-    if (!/^image\//.test(f.type)) continue;
-    if (f.size > 25 * 1024 * 1024) return toast(`${f.name} is too big (max 25 MB).`);
-    form.files.push({ name: f.name, role: "screenshot", data: await readB64(f), url: URL.createObjectURL(f) });
+    const kind = KIND_OF(f);
+    if (!kind) { toast(`${f.name}: this type of file is not supported.`); continue; }
+    fresh.push({ file: f, kind, url: URL.createObjectURL(f), status: "queued", pct: 0, logo: false });
   }
-  const t = document.getElementById("thumbs");
-  t.innerHTML = form.files.map((f, i) => `<div class="t"><img src="${f.url}"><button data-i="${i}" title="Remove">×</button></div>`).join("");
-  t.querySelectorAll("button").forEach((b) => (b.onclick = () => (form.files.splice(Number(b.dataset.i), 1), addPics([]))));
+  if (!fresh.length) return;
+  form.items.push(...fresh);
+  renderTiles();
+  if (form.uploading) return; // the running queue picks the new files up
+  form.uploading = true;
+  try {
+    if (!form.draft) form.draft = (await api("/api/drafts", {})).id;
+    for (let it; (it = form.items.find((x) => x.status === "queued")); ) {
+      await uploadOne(it);
+      renderTiles();
+    }
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    form.uploading = false;
+    renderTiles();
+  }
 }
 
 async function submitForm() {
   const v = (id) => document.getElementById(id).value.trim();
-  if (v("about").length < 8) return toast("Please describe what the video is about first.");
+  const ready = form.items.filter((x) => x.status === "done");
+  if (form.items.some((x) => x.status === "queued" || x.status === "uploading")) return toast("Please wait until the files finish uploading.");
+  if (v("about").length < 8 && !ready.length) return toast("Describe the video you want, or add some photos or videos first.");
   const btn = document.getElementById("go");
   btn.disabled = true;
-  btn.textContent = "Uploading…";
+  btn.dataset.sending = "1";
+  btn.textContent = "Starting…";
   try {
-    const files = form.files.map(({ name, role, data }) => ({ name, role, data }));
-    const logo = document.getElementById("logo").files[0];
-    if (logo) files.push({ name: logo.name, role: "logo", data: await readB64(logo) });
-    const r = await api("/api/jobs", {
-      about: v("about"), audience: v("audience"), goal: v("goal"), notes: v("notes"),
-      kind: form.kind, format: KINDS[form.kind].format, length: form.length, theme: form.theme, voice: form.voice,
-      brandName: v("brandName"), accent: document.getElementById("useAccent").checked ? document.getElementById("accent").value : "", files,
+    if (!form.draft) form.draft = (await api("/api/drafts", {})).id;
+    const id = form.draft;
+    await api(`/api/jobs/${id}/start`, {
+      about: v("about"), audience: v("audience"), goal: v("goal"), notes: v("notes"), animate: form.animate,
+      kind: "general", format: form.format, length: form.length, theme: form.theme, voice: form.voice,
+      brandName: v("brandName"), accent: document.getElementById("useAccent").checked ? document.getElementById("accent").value : "",
+      order: ready.map((x) => x.server.name), logo: ready.find((x) => x.logo)?.server.name ?? "",
     });
-    openJob(r.id);
+    form.draft = null;
+    form.items.forEach((x) => URL.revokeObjectURL(x.url));
+    openJob(id);
   } catch (e) {
     toast(e.message);
     btn.disabled = false;
+    delete btn.dataset.sending;
     btn.textContent = "Create my video";
   }
 }
 
-// ---------------------------------------------------------------- animate a photo
-const anim = { photo: null, format: "9:16", seconds: 10 };
-const ANIM_EXAMPLES = [
-  "Make the letters of the logo come alive, like cartoon characters",
-  "Add falling snow and sparkles, with a slow zoom in",
-  "Make the lamps swing gently and add a light sweep",
-  "Give the objects faces and arms and let them dance",
-];
-
-function showAnimateForm(prefill) {
-  current = null;
-  clearTimeout(timer);
-  location.hash = "";
-  anim.photo = prefill?.photo ?? null;
-  $app.innerHTML = `
-    <h1>Animate a photo</h1>
-    <p class="lead">Choose a photo and say in your own words what should happen. The things that move are cut out of your photo, so the result looks like your photo, not like AI.</p>
-
-    <div class="card"><h2><span class="num">1</span>Your photo</h2>
-      <div class="drop" id="adrop">Click to choose a photo, or drag it here<input type="file" id="apic" accept="image/png,image/jpeg,image/webp" hidden></div>
-      <div class="thumbs" id="athumb"></div>
-    </div>
-
-    <div class="card"><h2><span class="num">2</span>What should happen?</h2>
-      <p class="hint">Write it freely, in any language. For example which letters or objects should move, and how.</p>
-      <textarea id="aprompt" placeholder="Example: make the letters of the logo come alive, like little characters"></textarea>
-      <div class="chips" id="aex">${ANIM_EXAMPLES.map((x, i) => `<div class="chip" data-i="${i}">${esc(x)}</div>`).join("")}</div>
-    </div>
-
-    <div class="card"><h2><span class="num">3</span>Shape and length</h2>
-      <div class="chips" id="afmt">${[["9:16", "Vertical (Reels, TikTok)"], ["16:9", "Widescreen"], ["1:1", "Square"]].map(([k, n]) => `<div class="chip ${k === anim.format ? "on" : ""}" data-k="${k}">${n}</div>`).join("")}</div>
-      <label>How long?</label>
-      <div class="chips" id="asec">${[8, 10, 14].map((n) => `<div class="chip ${n === anim.seconds ? "on" : ""}" data-n="${n}">${n} seconds</div>`).join("")}</div>
-    </div>
-
-    <div class="actions"><button class="btn" id="ago">Animate my photo</button><button class="btn ghost" id="acancel">Cancel</button></div>
-    <p class="muted">It takes about 3 to 6 minutes on a normal PC (no graphics card needed). The photo is moved, bent and decorated, but nothing new is invented: it cannot make a person change pose or add objects that are not in the photo.</p>`;
-
-  const prompt = document.getElementById("aprompt");
-  if (prefill?.prompt) prompt.value = prefill.prompt;
-  document.querySelectorAll("#aex .chip").forEach((c) => (c.onclick = () => (prompt.value = ANIM_EXAMPLES[Number(c.dataset.i)])));
-  const pickOne = (sel, attr, key, cast = (x) => x) =>
-    document.querySelectorAll(`${sel} > *`).forEach((el) => (el.onclick = () => {
-      anim[key] = cast(el.dataset[attr]);
-      document.querySelectorAll(`${sel} > *`).forEach((x) => x.classList.toggle("on", x === el));
-    }));
-  pickOne("#afmt", "k", "format");
-  pickOne("#asec", "n", "seconds", Number);
-
-  const drop = document.getElementById("adrop");
-  const input = document.getElementById("apic");
-  const showThumb = () => {
-    document.getElementById("athumb").innerHTML = anim.photo ? `<div class="t"><img src="${anim.photo.url}"><button title="Remove">×</button></div>` : "";
-    const x = document.querySelector("#athumb button");
-    if (x) x.onclick = () => ((anim.photo = null), showThumb());
-  };
-  const take = async (list) => {
-    const f = [...list].find((x) => /^image\//.test(x.type));
-    if (!f) return;
-    if (f.size > 25 * 1024 * 1024) return toast(`${f.name} is too big (max 25 MB).`);
-    anim.photo = { name: f.name, data: await readB64(f), url: URL.createObjectURL(f) };
-    showThumb();
-  };
-  drop.onclick = () => input.click();
-  drop.ondragover = (e) => (e.preventDefault(), drop.classList.add("over"));
-  drop.ondragleave = () => drop.classList.remove("over");
-  drop.ondrop = (e) => (e.preventDefault(), drop.classList.remove("over"), take(e.dataTransfer.files));
-  input.onchange = () => take(input.files);
-  showThumb();
-  document.getElementById("acancel").onclick = showHome;
-  document.getElementById("ago").onclick = async () => {
-    if (!anim.photo) return toast("Please choose a photo first.");
-    const btn = document.getElementById("ago");
-    btn.disabled = true;
-    btn.textContent = "Uploading…";
-    try {
-      const r = await api("/api/animate", { name: anim.photo.name, data: anim.photo.data, prompt: prompt.value.trim(), format: anim.format, seconds: anim.seconds });
-      openJob(r.id);
-    } catch (e) {
-      toast(e.message);
-      btn.disabled = false;
-      btn.textContent = "Animate my photo";
-    }
-  };
-}
-
+// ---------------------------------------------------------------- animation jobs (photos animated on their own)
 let showRedo = false;
 
 function renderAnimateJob(job) {
@@ -303,7 +311,7 @@ function renderAnimateJob(job) {
     $app.innerHTML = `<div class="card"><h2>Something went wrong</h2><p class="err">${esc(job.error)}</p>
       <div class="actions"><button class="btn" id="again">Try again</button><button class="btn ghost" id="anew">Start over</button><button class="btn ghost" id="del">Delete</button></div></div>${showRedo ? redoForm : ""}`;
     document.getElementById("again").onclick = async () => { try { await api(`/api/jobs/${job.id}/reanimate`, {}); renderKey = ""; pollJob(); } catch (e) { toast(e.message); } };
-    document.getElementById("anew").onclick = () => showAnimateForm();
+    document.getElementById("anew").onclick = () => showForm();
     document.getElementById("del").onclick = () => delJob(job.id);
     return;
   }
@@ -315,11 +323,11 @@ function renderAnimateJob(job) {
     ${plan?.summary ? `<div class="card" style="margin-top:18px"><h2>What was done</h2><p>${esc(plan.summary)}</p>${items.length ? `<p class="muted">${items.map(esc).join(" · ")}</p>` : ""}${plan.limits ? `<p class="hint"><b>Please note:</b> ${esc(plan.limits)}</p>` : ""}</div>` : ""}
     <div class="actions" style="margin-top:18px">${o ? `<a class="btn" href="${base}${esc(o.video)}" download>Download video</a>` : ""}
       <button class="btn ghost" id="folder">Open folder</button>${editorButton()}<button class="btn ghost" id="redo">Try different instructions</button>
-      <button class="btn ghost" id="anew">Animate another photo</button><button class="btn ghost" id="del">Delete</button></div>${showRedo ? redoForm : ""}`;
+      <button class="btn ghost" id="anew">Make another video</button><button class="btn ghost" id="del">Delete</button></div>${showRedo ? redoForm : ""}`;
   document.getElementById("folder").onclick = () => api(`/api/jobs/${job.id}/open`, {}).catch((e) => toast(e.message));
   wireEditor(job);
   document.getElementById("redo").onclick = () => { showRedo = true; renderKey = ""; pollJob(); };
-  document.getElementById("anew").onclick = () => showAnimateForm();
+  document.getElementById("anew").onclick = () => showForm();
   document.getElementById("del").onclick = () => delJob(job.id);
   if (showRedo) wire();
 }

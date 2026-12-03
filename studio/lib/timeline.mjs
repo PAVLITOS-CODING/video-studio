@@ -1,4 +1,5 @@
 // Turns a validated video.json + measured narration lengths into the props the Remotion composition renders.
+import { probeMedia } from "./media.mjs";
 import path from "node:path";
 import { FORMATS } from "./validate.mjs";
 import { imageSize } from "./imagesize.mjs";
@@ -69,7 +70,15 @@ export function buildProps(video, voiceSeconds, { jobDir } = {}) {
     let durationFrames = voice > 0 ? Math.max(75, lead + voiceFrames + tail) : Math.round((s.duration ?? 3.5) * FPS);
     // an animation needs time to play: at least its own duration (default 10 s), even if the narration is shorter
     if (s.type === "animate") durationFrames = Math.max(durationFrames, Math.round((s.duration ?? 10) * FPS));
-    const { narration, duration, ...rest } = s;
+    // a video clip plays for its own length (from "start", at most 20 s) unless "duration" says otherwise; narration can make the scene longer
+    let videoFrames = 0;
+    if (s.type === "clip" && jobDir) {
+      const total = probeMedia(path.join(jobDir, "assets", s.video))?.seconds ?? 0;
+      const avail = Math.max(1, total - (s.start ?? 0));
+      if (s.duration === undefined) durationFrames = Math.max(durationFrames, Math.round(Math.min(20, avail) * FPS));
+      videoFrames = Math.max(1, Math.round(Math.min(avail, durationFrames / FPS) * FPS));
+    }
+    const { narration, duration, video: clipFile, start: clipStart, ...rest } = s;
     const sc = {
       ...rest,
       startFrame: cursor,
@@ -86,6 +95,7 @@ export function buildProps(video, voiceSeconds, { jobDir } = {}) {
       }
       sc.image = `assets/${s.image}`;
     }
+    if (s.type === "clip") Object.assign(sc, { video: `assets/${clipFile}`, videoStart: clipStart ?? 0, videoFrames });
     cursor += durationFrames;
     return sc;
   });

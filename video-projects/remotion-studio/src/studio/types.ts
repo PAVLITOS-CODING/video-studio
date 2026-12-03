@@ -7,6 +7,7 @@ export type SceneType =
   | "bullets"
   | "image"
   | "animate"
+  | "clip"
   | "stat"
   | "steps"
   | "compare"
@@ -39,6 +40,10 @@ export type SceneProps = {
   poster?: string;
   effect?: string;
   direction?: string;
+  // clip: an uploaded video (muted), played from videoStart seconds for videoFrames frames, then held
+  video?: string; // path inside the job's assets folder
+  videoStart?: number;
+  videoFrames?: number;
   // stat
   value?: string;
   note?: string;

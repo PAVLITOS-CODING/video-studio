@@ -39,6 +39,7 @@ Every scene may have `narration` (what the voice says; this sets the scene lengt
 | `bullets` | `title`, `items` (1-6, each under 80 chars) | lists of benefits or facts |
 | `image` | `image` (file from the brief's file list), `title`, `label`, `ring` | screenshots; `ring: [x, y, w, h]` in % highlights an area, only use if you know where it is |
 | `animate` | `image` (the photo, required), `direction`, `effect`, `duration` | a photo that should come alive: lettering, objects, snow/sparkles, a camera move (see below) |
+| `clip` | `video` (a video from the file list, required), `start` (second to begin at, default 0), `title` (small caption bottom-left), `duration` | the person's own video footage, shown whole (the video's own sound is not used) |
 | `stat` | `value` ("92%", "1,200", "3x"), `label`, `note` | one big number |
 | `steps` | `title`, `steps` (2-5 of `{title, text}`) | how it works, onboarding |
 | `compare` | `title`, `left` and `right` each `{title, items (1-5)}` | before/after, us/them |
@@ -55,6 +56,14 @@ Use it only when the brief includes a **photo** and the person wants that photo 
 - `duration`: seconds, 8 to 14 is best, default 10. Narration is optional; if you add it, keep it short and about the shop or brand. An animate scene is never shorter than its `duration`.
 - Put the animate scene in the middle or at the start, not as the closing scene (finish with `cta`). Never promise the letters will do something in the narration that the effect does not do.
 
+### The `clip` scene
+
+Use it for every **video** in the file list. The clip plays from `start` for its own length (up to 20 s); give `duration` to show only the first part. If a scene has `narration` that is longer than the clip, the last frame is held. The video's own sound is muted: the narration and music are heard instead. Put clips in the order the person listed them unless they ask otherwise. Do not make up what is in a video you cannot see; keep narration for a clip general ("Here is a look at the work") unless the brief says what it shows.
+
+### Using the person's own media
+
+The brief can include photos, videos and music. Use **every** photo (`image` scene, or `animate` if they want it animated) and **every** video (`clip` scene) unless the brief says otherwise. Music files are already set as the background music: never use them in a scene. Their notes say what the video is for; if they only dropped files and wrote nothing, make a short tasteful showcase: `title`, the media in order, `cta`. A request that is ONLY to animate one photo ("make the letters alive") is a single `animate` scene with no `title`, no `cta`, no narration, `"music": false`, `"captions": false`.
+
 ## Rules for good videos
 
 1. Open with a `title` scene, close with a `cta` scene.
@@ -64,7 +73,7 @@ Use it only when the brief includes a **photo** and the person wants that photo 
 5. Match length to the brief: 30 s is about 4 scenes, 1 minute about 6 to 8, 2 minutes about 12 to 16.
 6. Use only facts from the brief. Never invent prices, statistics, customers, quotes or features. If an example is needed, say "(example)" in the on-screen text.
 7. Use a variety of scene types; do not make every scene `bullets`.
-8. Only reference image files that appear in the brief's file list. No file = no `image` scene.
+8. Only reference files that appear in the brief's file list: photos in `image`/`animate`, videos in `clip`. No file = no such scene.
 9. Vertical (`9:16`) videos: fewer words on screen, 3 bullets max, shorter narration.
 
 ## Example (abridged)

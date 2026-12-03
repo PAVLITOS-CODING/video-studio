@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, Easing, Freeze, Img, interpolate, OffthreadVideo, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Easing, Freeze, Img, interpolate, OffthreadVideo, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import type { SceneProps, StudioProps } from "./types";
 import type { Theme } from "./theme";
 import { pad, revealAt, Rise, useLayout, useSpring } from "./ui";
@@ -262,6 +262,41 @@ export const AnimateBlock: React.FC<BlockProps> = ({ s, t }) => {
   );
 };
 
+// ---------------------------------------------------------------- clip (an uploaded video, shown whole on a blurred copy of itself)
+export const ClipBlock: React.FC<BlockProps> = ({ s, t }) => {
+  const { u } = useLayout();
+  const { fps } = useVideoConfig();
+  const frame = useCurrentFrame();
+  if (!s.video) {
+    return (
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", color: t.muted, fontSize: 36 * u, fontWeight: 600 }}>
+        Video goes here
+      </AbsoluteFill>
+    );
+  }
+  // hold the last frame when the scene lasts longer than the video (narration, dissolve into the next scene)
+  const held = Math.min(frame, Math.max(0, (s.videoFrames ?? s.durationFrames) - 2));
+  const startFrom = Math.round((s.videoStart ?? 0) * fps);
+  const media = (style: React.CSSProperties) => (
+    <Freeze frame={held}>
+      <OffthreadVideo src={staticFile(s.video!)} startFrom={startFrom} muted style={style} />
+    </Freeze>
+  );
+  return (
+    <AbsoluteFill style={{ background: "#000" }}>
+      <AbsoluteFill style={{ overflow: "hidden" }}>
+        {media({ width: "100%", height: "100%", objectFit: "cover", filter: `blur(${40 * u}px) brightness(0.6)`, transform: "scale(1.15)" })}
+      </AbsoluteFill>
+      <AbsoluteFill>{media({ width: "100%", height: "100%", objectFit: "contain" })}</AbsoluteFill>
+      {s.title ? (
+        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "flex-start", padding: 64 * u }}>
+          <div style={{ color: "#fff", fontSize: 44 * u, fontWeight: 800, textShadow: "0 2px 18px rgba(0,0,0,.7)" }}>{s.title}</div>
+        </AbsoluteFill>
+      ) : null}
+    </AbsoluteFill>
+  );
+};
+
 // ---------------------------------------------------------------- stat
 const parseStat = (v: string) => {
   const m = v.match(/^([^\d-]*)(-?[\d.,]+)(.*)$/);
@@ -467,6 +502,7 @@ export const BLOCKS: Record<SceneProps["type"], React.FC<BlockProps>> = {
   bullets: BulletsBlock,
   image: ImageBlock,
   animate: AnimateBlock,
+  clip: ClipBlock,
   stat: StatBlock,
   steps: StepsBlock,
   compare: CompareBlock,

@@ -5,7 +5,7 @@ import path from "node:path";
 
 export const FORMATS = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080] };
 export const THEMES = ["warm-light", "night", "clean-blue"];
-export const SCENE_TYPES = ["title", "section", "bullets", "image", "animate", "stat", "steps", "compare", "quote", "cta"];
+export const SCENE_TYPES = ["title", "section", "bullets", "image", "animate", "clip", "stat", "steps", "compare", "quote", "cta"];
 export const EFFECTS = ["auto", "characters", "bounce"];
 export const DEFAULT_VOICE = "af_heart";
 export const FINISH_LOOKS = ["clean", "film", "glow"]; // see lib/finish.mjs
@@ -17,6 +17,7 @@ const SCENE_KEYS = {
   bullets: ["eyebrow", "title", "subtitle", "items"],
   image: ["eyebrow", "title", "subtitle", "image", "label", "ring"],
   animate: ["image", "effect", "direction"],
+  clip: ["eyebrow", "title", "video", "start"],
   stat: ["eyebrow", "title", "subtitle", "value", "label", "note"],
   steps: ["eyebrow", "title", "subtitle", "steps"],
   compare: ["eyebrow", "title", "subtitle", "left", "right"],
@@ -105,7 +106,7 @@ export function validateVideo(raw, { jobDir } = {}) {
       if (!isNum(sc.duration) || sc.duration < 1 || sc.duration > 30) err(`${w}: "duration" must be a number of seconds between 1 and 30.`);
       else out.duration = sc.duration;
     }
-    if (!out.narration && out.duration === undefined && t !== "animate") warn(`${w}: no narration and no duration; the scene lasts 3.5 seconds.`);
+    if (!out.narration && out.duration === undefined && t !== "animate" && t !== "clip") warn(`${w}: no narration and no duration; the scene lasts 3.5 seconds.`);
     if (t === "animate" && out.duration !== undefined && out.duration < 8) warn(`${w}: animations look best at 8 to 14 seconds; a shorter "duration" makes the letters rush.`);
 
     const text = (k, { required = false, max = 90 } = {}) => {
@@ -163,6 +164,17 @@ export function validateVideo(raw, { jobDir } = {}) {
         const effect = sc.effect ?? "auto";
         if (!EFFECTS.includes(effect)) err(`${w}: "effect" must be one of ${EFFECTS.join(", ")} (got ${JSON.stringify(sc.effect)}).`);
         else out.effect = effect;
+        break;
+      }
+      case "clip": {
+        text("title", { max: 70 });
+        if (!isStr(sc.video)) err(`${w}: "video" must be the file name of a video from the job's assets folder.`);
+        else if (jobDir && !fs.existsSync(path.join(jobDir, "assets", sc.video))) err(`${w}: video "${sc.video}" was not found in assets/.`);
+        else out.video = sc.video;
+        if (sc.start !== undefined) {
+          if (!isNum(sc.start) || sc.start < 0) err(`${w}: "start" must be the second of the video where the clip begins (0 or more).`);
+          else out.start = sc.start;
+        }
         break;
       }
       case "stat":
