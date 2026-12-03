@@ -314,13 +314,32 @@ function renderAnimateJob(job) {
     ${o ? `<video controls src="${base}${esc(o.video)}" poster="${base}${esc(o.thumbnail)}"></video>` : ""}
     ${plan?.summary ? `<div class="card" style="margin-top:18px"><h2>What was done</h2><p>${esc(plan.summary)}</p>${items.length ? `<p class="muted">${items.map(esc).join(" · ")}</p>` : ""}${plan.limits ? `<p class="hint"><b>Please note:</b> ${esc(plan.limits)}</p>` : ""}</div>` : ""}
     <div class="actions" style="margin-top:18px">${o ? `<a class="btn" href="${base}${esc(o.video)}" download>Download video</a>` : ""}
-      <button class="btn ghost" id="folder">Open folder</button><button class="btn ghost" id="redo">Try different instructions</button>
+      <button class="btn ghost" id="folder">Open folder</button>${editorButton()}<button class="btn ghost" id="redo">Try different instructions</button>
       <button class="btn ghost" id="anew">Animate another photo</button><button class="btn ghost" id="del">Delete</button></div>${showRedo ? redoForm : ""}`;
   document.getElementById("folder").onclick = () => api(`/api/jobs/${job.id}/open`, {}).catch((e) => toast(e.message));
+  wireEditor(job);
   document.getElementById("redo").onclick = () => { showRedo = true; renderKey = ""; pollJob(); };
   document.getElementById("anew").onclick = () => showAnimateForm();
   document.getElementById("del").onclick = () => delJob(job.id);
   if (showRedo) wire();
+}
+
+// "Edit on timeline": the finished video as an xFlow project (scenes, voice, music, captions on separate lanes)
+const editorButton = () => (state.editor ? `<button class="btn ghost" id="timeline">Edit on timeline</button>` : `<button class="btn ghost" id="timeline" data-missing="1">Edit on timeline</button>`);
+function wireEditor(job) {
+  const b = document.getElementById("timeline");
+  if (!b) return;
+  if (b.dataset.missing) { b.onclick = () => toast("The xFlow timeline editor is not installed on this PC. Run Install.bat again to add it."); return; }
+  b.onclick = async () => {
+    try {
+      b.disabled = true;
+      b.textContent = "Opening the editor…";
+      await api(`/api/jobs/${job.id}/editor`, {});
+      toast("Preparing the timeline. The editor window opens in a minute or two.");
+      refreshStatus();
+      setTimeout(() => { b.disabled = false; b.textContent = "Edit on timeline"; }, 8000);
+    } catch (e) { b.disabled = false; b.textContent = "Edit on timeline"; toast(e.message); }
+  };
 }
 
 // ---------------------------------------------------------------- job screen
@@ -386,9 +405,10 @@ function renderJob(job) {
     $app.innerHTML = `${stepper("done")}<h1>${title}</h1><p class="lead">Your video is ready (${fmtTime(o.seconds)}).</p>
       <video controls src="${base}${esc(o.video)}" poster="${base}${esc(o.thumbnail)}"></video>
       <div class="actions" style="margin-top:18px"><a class="btn" href="${base}${esc(o.video)}" download>Download video</a>
-      <button class="btn ghost" id="folder">Open folder</button><a class="btn ghost" href="${base}${esc(o.srt)}" download>Subtitles (.srt)</a>
+      <button class="btn ghost" id="folder">Open folder</button>${editorButton()}<a class="btn ghost" href="${base}${esc(o.srt)}" download>Subtitles (.srt)</a>
       <button class="btn ghost" id="edit">Change something</button><button class="btn ghost" id="new">Make another video</button></div>`;
     document.getElementById("folder").onclick = () => api(`/api/jobs/${job.id}/open`, {}).catch((e) => toast(e.message));
+    wireEditor(job);
     document.getElementById("edit").onclick = () => { showReviewInDone = true; renderKey = ""; pollJob(); };
     document.getElementById("new").onclick = showForm;
     return;

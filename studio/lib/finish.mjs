@@ -1,12 +1,12 @@
-// Optional finishing pass: takes the rendered (silent) video and runs it through Concat for the
+// Optional finishing pass: takes the rendered (silent) video and runs it through xFlow for the
 // things Remotion does not do: film grain, halation/glow, vignette, grading, true 60 fps export.
 // Audio is not touched here; the pipeline muxes it afterwards.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { findConcat, openConcat } from "./concat.mjs";
+import { findEditor, openEditor } from "./xflow.mjs";
 
-/** Named looks. Each entry is a Concat effect id (see `effects_list`) laid over the whole clip. */
+/** Named looks. Each entry is a xFlow effect id (see `effects_list`) laid over the whole clip. */
 export const FINISH_PRESETS = {
   clean: { label: "Smooth 60 fps only", effects: [] },
   film: {
@@ -26,7 +26,7 @@ export const FINISH_PRESETS = {
   },
 };
 
-export const finishAvailable = () => Boolean(findConcat());
+export const finishAvailable = () => Boolean(findEditor());
 
 function probe(file) {
   const r = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,duration", "-of", "json", file], { encoding: "utf8", windowsHide: true });
@@ -36,7 +36,7 @@ function probe(file) {
 
 /**
  * finishVideo({ input, output, workDir, preset, fps, emit }) -> output path (video only, limited-range BT.709).
- * Concat may write only under the home folder plus the folders we pass it, which openConcat arranges.
+ * xFlow may write only under the home folder plus the folders we pass it, which openEditor arranges.
  */
 export async function finishVideo({ input, output, workDir, preset = "film", fps = 60, crf = 23, emit = () => {} }) {
   const look = FINISH_PRESETS[preset];
@@ -47,8 +47,8 @@ export async function finishVideo({ input, output, workDir, preset = "film", fps
   fs.mkdirSync(root, { recursive: true });
   const project = path.join(root, "proj").replaceAll("\\", "/");
 
-  emit({ stage: "finish", pct: 0, msg: "Starting Concat" });
-  const c = await openConcat({ roots: [root, path.dirname(path.resolve(output)), path.dirname(path.resolve(input))] });
+  emit({ stage: "finish", pct: 0, msg: "Starting xFlow" });
+  const c = await openEditor({ roots: [root, path.dirname(path.resolve(output)), path.dirname(path.resolve(input))] });
   try {
     await c.tool("project_create", { location: root.replaceAll("\\", "/"), name: "proj", video: { width, height, rateNum: 30, rateDen: 1 } });
     const media = await c.tool("media_import", { path: project, file: path.resolve(input).replaceAll("\\", "/") });
@@ -66,11 +66,11 @@ export async function finishVideo({ input, output, workDir, preset = "film", fps
       const state = String(s.state ?? s.status ?? "");
       if (typeof s.progress === "number") emit({ stage: "finish", pct: s.progress, msg: `Finishing video ${Math.round(s.progress * 100)}%` });
       if (/done|complete|finished/i.test(state) || s.done) break;
-      if (/fail|error|cancel/i.test(state)) throw new Error(`Concat export failed: ${JSON.stringify(s).slice(0, 400)}`);
+      if (/fail|error|cancel/i.test(state)) throw new Error(`xFlow export failed: ${JSON.stringify(s).slice(0, 400)}`);
     }
   } finally {
     c.close();
   }
-  if (!fs.existsSync(output)) throw new Error("Concat finished but wrote no file.");
+  if (!fs.existsSync(output)) throw new Error("xFlow finished but wrote no file.");
   return output;
 }

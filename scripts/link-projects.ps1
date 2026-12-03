@@ -11,6 +11,7 @@ $links = @(
 foreach ($l in $links) {
   $link = Join-Path $Root $l.Link
   $target = Join-Path $Root $l.Target
+  if (-not (Test-Path (Split-Path $link))) { continue }  # the old Plantaki project is not part of every install
   if (-not (Test-Path $target)) { Write-Host "  WARN link target missing: $($l.Target)" -ForegroundColor Yellow; continue }
   if (Test-Path $link) { Write-Host "  SKIP $($l.Link) (already exists)" -ForegroundColor DarkGray; continue }
   New-Item -ItemType Junction -Path $link -Target $target | Out-Null

@@ -7,7 +7,9 @@
 //   node studio/cli.mjs animate  <photo> "what the letters should do" [--seconds 10] [--format 9:16] [--preview]
 //                                          a photo of a sign/logo -> a video where its letters come alive
 //   node studio/cli.mjs finish   <video.mp4> [--preset film|glow|clean] [--fps 60] [--out file.mp4]
-//                                          polish an existing video through Concat (needs Concat installed)
+//                                          polish an existing video through xFlow (needs xFlow installed)
+//   node studio/cli.mjs edit     <job-folder> [--no-open]
+//                                          turn a built job into a xFlow timeline project and open it (needs xFlow)
 // Add --json to get one JSON object per line (used by the UI).
 import fs from "node:fs";
 import path from "node:path";
@@ -15,6 +17,7 @@ import { doctor, JOBS_DIR } from "./lib/env.mjs";
 import os from "node:os";
 import { build, loadJob, newJobDir, preview } from "./lib/pipeline.mjs";
 import { finishVideo } from "./lib/finish.mjs";
+import { exportToEditor, openInEditor } from "./lib/editor.mjs";
 
 const [cmd, target, ...rest] = process.argv.slice(2);
 const json = rest.includes("--json") || target === "--json";
@@ -68,6 +71,14 @@ try {
     const result = await fn(dir, (e) => say({ event: "progress", ...e }));
     if (json) console.log(JSON.stringify({ event: "done", cmd, job: id, ...result }));
     else console.log("\nDone:", JSON.stringify({ job: id, ...result }, null, 2));
+  } else if (cmd === "edit") {
+    const dir = jobDirOf(target);
+    const r = await exportToEditor(dir, (e) => say({ event: "progress", ...e }));
+    if (!rest.includes("--no-open")) openInEditor(r.project);
+    if (json) console.log(JSON.stringify({ event: "done", cmd, ...r }));
+    else console.log(`
+Editor project: ${r.project}
+${r.scenes} scene clips, ${r.voiceClips} voice clips, ${r.captions} captions${r.music ? ", music" : ""}.`);
   } else if (cmd === "finish") {
     const input = target && path.resolve(target);
     if (!input || !fs.existsSync(input)) throw new Error("Usage: node studio/cli.mjs finish <video.mp4> [--preset film|glow|clean] [--fps 60] [--out file.mp4]");
@@ -84,7 +95,7 @@ try {
     if (json) console.log(JSON.stringify({ event: "done", cmd, video: out }));
     else console.log("\nDone:", out);
   } else {
-    console.log("Usage: node studio/cli.mjs <doctor|validate|preview|build|animate|finish> [job-folder | photo] [--json]");
+    console.log("Usage: node studio/cli.mjs <doctor|validate|preview|build|animate|finish|edit> [job-folder | photo] [--json]");
     process.exit(2);
   }
 } catch (e) {

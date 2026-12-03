@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { doctor, JOBS_DIR, ROOT } from "../lib/env.mjs";
 import { imageSize } from "../lib/imagesize.mjs";
 import { newJobDir, readJson } from "../lib/pipeline.mjs";
+import { editorAvailable } from "../lib/editor.mjs";
 import { briefPrompt, changePrompt, writeScript } from "../lib/brain.mjs";
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
@@ -80,6 +81,19 @@ function animateScript(photo, a) {
     captions: false,
     scenes: [{ type: "animate", image: photo, duration: Math.min(20, Math.max(6, Number(a.seconds) || 10)), ...(a.prompt ? { direction: a.prompt } : {}) }],
   };
+}
+
+/** Turns a built job into a xFlow timeline project and opens it in xFlow's window (see lib/editor.mjs). */
+async function editJob(id) {
+  try {
+    patchJob(id, { error: null, progress: { stage: "editor", pct: 0, msg: "Preparing the timeline editor" } });
+    const r = await runCli(id, "edit");
+    patchJob(id, { editor: r.project, progress: null });
+  } catch (e) {
+    patchJob(id, { editorError: e.message, progress: null });
+  } finally {
+    busy = null;
+  }
 }
 
 async function buildJob(id) {
@@ -159,7 +173,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     const p = decodeURIComponent(url.pathname);
 
-    if (req.method === "GET" && p === "/api/status") return send(res, 200, { checks: doctor(), busy, voices: VOICES, jobs: listJobs() });
+    if (req.method === "GET" && p === "/api/status") return send(res, 200, { checks: doctor(), busy, editor: editorAvailable(), voices: VOICES, jobs: listJobs() });
 
     if (req.method === "POST" && p === "/api/jobs") {
       if (busy) return send(res, 409, { error: "Another video is being made right now. Please wait until it finishes." });
@@ -272,6 +286,15 @@ const server = http.createServer(async (req, res) => {
         if (busy) return send(res, 409, { error: "Another video is being made right now." });
         busy = id;
         buildJob(id);
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "POST" && action === "editor") {
+        if (busy) return send(res, 409, { error: "Another video is being made right now." });
+        if (!editorAvailable()) return send(res, 400, { error: "The timeline editor (xFlow) is not installed on this PC." });
+        if (!fs.existsSync(path.join(dir, "work", "props.json"))) return send(res, 400, { error: "Make the video first, then open it in the editor." });
+        patchJob(id, { editorError: null });
+        busy = id;
+        editJob(id);
         return send(res, 200, { ok: true });
       }
       if (req.method === "POST" && action === "open") {

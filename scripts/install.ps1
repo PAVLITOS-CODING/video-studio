@@ -1,8 +1,8 @@
 <#
   Video Studio - one-time install for a Windows PC.  Double-click Install.bat (it runs this file).
   Safe to run again: anything already installed is skipped.
-  Installs: Git, Node.js, Python 3.12, FFmpeg, Claude Code (all via winget), the video engine, the voice engine
-  and the voice model (~340 MB). No GPU is needed.
+  Installs: Node.js, Python 3.12, FFmpeg, Claude Code (all via winget; Git only when this folder is a git clone), the video engine,
+  the voice engine and model (~340 MB), the image models (~180 MB) and the xFlow timeline editor (~100 MB). No GPU is needed.
 #>
 $ErrorActionPreference = 'Continue'
 $Root = Split-Path -Parent $PSScriptRoot
@@ -19,7 +19,7 @@ if ($env:OS -ne 'Windows_NT') { Fail 'This installer is for Windows.' }
 if ($Root.Length -gt 80) { Warn "This folder path is long ($($Root.Length) characters). Windows can fail on long paths; a short folder such as C:\Studio is safer." }
 RefreshPath
 
-Say 'Step 1 of 6: checking Windows package manager'
+Say 'Step 1 of 8: checking Windows package manager'
 if (-not (Has 'winget')) { Fail 'winget was not found. Update "App Installer" from the Microsoft Store, then run Install.bat again.' }
 Ok 'winget found'
 
@@ -31,8 +31,8 @@ function WingetInstall($id, $name, $probe) {
   if (& $probe) { Ok $name } else { Warn "$name did not install automatically. Install it by hand, then run this again." }
 }
 
-Say 'Step 2 of 6: installing tools'
-WingetInstall 'Git.Git' 'Git' { Has 'git' }
+Say 'Step 2 of 8: installing tools'
+if (Test-Path (Join-Path $Root '.git')) { WingetInstall 'Git.Git' 'Git' { Has 'git' } }
 WingetInstall 'OpenJS.NodeJS.LTS' 'Node.js' { Has 'node' }
 WingetInstall 'Gyan.FFmpeg' 'FFmpeg' { Has 'ffmpeg' }
 WingetInstall 'Anthropic.ClaudeCode' 'Claude Code' { Has 'claude' }
@@ -51,13 +51,13 @@ $py = FindPython
 if (-not $py) { Fail 'Python 3.12 is missing. Install it from python.org, then run Install.bat again.' } else { Ok "Python 3.12 ($py)" }
 if (-not (Has 'node') -or -not (Has 'ffmpeg')) { Fail 'Node.js or FFmpeg is still missing. Close this window, open Install.bat again (Windows needs a fresh start to see new programs).' }
 
-Say 'Step 3 of 6: video engine'
+Say 'Step 3 of 8: video engine'
 $rem = Join-Path $Root 'video-projects\remotion-studio'
 if (Test-Path "$rem\node_modules\remotion") { Skip 'Remotion packages' }
 else { Push-Location $rem; npm ci --no-audit --no-fund; $code = $LASTEXITCODE; Pop-Location; if ($code) { Fail 'npm ci failed. Check your internet connection and run Install.bat again.' }; Ok 'Remotion packages' }
 Push-Location $rem; npx --yes remotion browser ensure 2>&1 | Select-Object -Last 1; Pop-Location
 
-Say 'Step 4 of 6: voice engine'
+Say 'Step 4 of 8: voice engine'
 $venv = Join-Path $Root 'tools\tts-venv'
 $venvPy = Join-Path $venv 'Scripts\python.exe'
 if (-not (Test-Path $venvPy)) { & $py -m venv $venv; if ($LASTEXITCODE) { Fail 'Could not create the Python environment.' } }
@@ -68,7 +68,7 @@ if ($LASTEXITCODE -ne 0) {
   Ok 'voice packages'
 } else { Skip 'voice packages' }
 
-Say 'Step 5 of 6: voice model (about 340 MB, one time)'
+Say 'Step 5 of 8: voice model (about 340 MB, one time)'
 $mdir = Join-Path $Root 'tools\models\kokoro'
 New-Item -ItemType Directory -Force $mdir | Out-Null
 $base = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0'
@@ -83,7 +83,27 @@ foreach ($f in @(@{n='kokoro-v1.0.onnx'; min=300MB; alt="$legacy\models\kokoro-v
   Ok $f.n
 }
 
-Say 'Step 6 of 6: finishing'
+Say 'Step 6 of 8: image models (about 180 MB, one time)'
+& $venvPy -I (Join-Path $Root 'studiopyision_models.py')
+if ($LASTEXITCODE -ne 0) { Warn 'Image models could not be downloaded now. They are fetched again the first time they are needed.' } else { Ok 'image models' }
+
+Say 'Step 7 of 8: xFlow timeline editor (about 100 MB, one time)'
+$ed = Get-Content (Join-Path $Root 'studioeditor-release.json') -Raw | ConvertFrom-Json
+$edExe = Join-Path $env:LOCALAPPDATA 'ProgramsConcatconcat.exe'
+if (Test-Path $edExe) { Skip 'xFlow editor' }
+else {
+  $dl = Join-Path $env:TEMP $ed.file
+  curl.exe -L --fail --retry 3 -o $dl $ed.url
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dl)) { Warn 'The editor could not be downloaded. Run Install.bat again later; videos can still be made without it.' }
+  elseif ((Get-FileHash $dl -Algorithm SHA256).Hash.ToLower() -ne $ed.sha256) { Remove-Item $dl -Force; Warn 'The editor download did not match its checksum and was not installed.' }
+  else {
+    Start-Process $dl -ArgumentList '/VERYSILENT','/NORESTART','/SUPPRESSMSGBOXES','/CURRENTUSER' -Wait
+    Remove-Item $dl -Force
+    if (Test-Path $edExe) { Ok 'xFlow editor' } else { Warn 'The editor did not install. Run Install.bat again later.' }
+  }
+}
+
+Say 'Step 8 of 8: finishing'
 New-Item -ItemType Directory -Force (Join-Path $Root 'jobs') | Out-Null
 & (Join-Path $PSScriptRoot 'link-projects.ps1')
 try {

@@ -37,3 +37,6 @@ plantaki-seller-onboarding/remotion-src
 # Remotion's downloaded browser (per machine)
 .remotion/
 video-projects/remotion-studio/.remotion/
+
+# installer build output
+dist/

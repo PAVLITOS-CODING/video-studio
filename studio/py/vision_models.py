@@ -4,7 +4,7 @@
   realesr-general-x4v3  4x photo upscaler / restorer                 BSD-3       https://github.com/xinntao/Real-ESRGAN
 
 Files are downloaded once into tools/models/vision/ and checked against a SHA-256 before use.
-Digests and mirrors are the ones published in the Concat model manifest (github.com/jub0t/concat, models/manifest.toml).
+Each file is checked against a pinned SHA-256 digest, so a corrupted or swapped download is never used.
 Run `python vision_models.py` to download everything up front; otherwise it happens the first time a model is needed.
 """
 import hashlib

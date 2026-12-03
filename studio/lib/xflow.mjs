@@ -1,13 +1,13 @@
-// Thin client for Concat (https://github.com/jub0t/concat), the free local video editor.
-// We never link or copy its code: we start `concat --mcp headless` as a separate program and talk
-// JSON-RPC over stdio. That keeps its AGPL licence out of this repo. It is optional: if Concat is
+// Thin client for the xFlow timeline editor (a free local video editor, see THIRD_PARTY.md).
+// We never link or copy its code: we start it in its headless MCP mode as a separate program and talk
+// JSON-RPC over stdio. That keeps its AGPL licence out of this repo. It is optional: if xFlow is
 // not installed, the studio simply skips the finishing step.
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
-export function findConcat() {
-  const env = process.env.CONCAT_EXE;
+export function findEditor() {
+  const env = process.env.XFLOW_EXE;
   const candidates = [
     env,
     process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Programs", "Concat", "concat.exe"),
@@ -18,10 +18,10 @@ export function findConcat() {
   return candidates.find((c) => fs.existsSync(c)) ?? null;
 }
 
-/** Starts Concat's headless MCP server. Returns { tool(name, args), close() }. */
-export async function openConcat({ exe = findConcat(), roots = [] } = {}) {
-  if (!exe) throw new Error("Concat is not installed (set CONCAT_EXE or install it from https://concatapp.com).");
-  // Concat only writes under the home folder unless CONCAT_MCP_ROOTS lists more places.
+/** Starts xFlow's headless MCP server. Returns { tool(name, args), close() }. */
+export async function openEditor({ exe = findEditor(), roots = [] } = {}) {
+  if (!exe) throw new Error("xFlow is not installed (set XFLOW_EXE).");
+  // xFlow only writes under the home folder unless CONCAT_MCP_ROOTS lists more places.
   const env = { ...process.env, CONCAT_MCP_ROOTS: [process.env.CONCAT_MCP_ROOTS, ...roots].filter(Boolean).join(path.delimiter) };
   const p = spawn(exe, ["--mcp", "headless"], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true, env });
   let buf = "";

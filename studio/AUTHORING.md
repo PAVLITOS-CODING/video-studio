@@ -25,7 +25,7 @@ You turn a short brief into ONE JSON file. A program does the rest (voice, anima
 | `accent` | optional hex colour; use the brand colour if the brief has one |
 | `voice` | `af_heart` (warm US woman, default), `af_bella`, `af_nicole`, `am_michael` (US man), `am_adam`, `bf_emma` (UK woman), `bm_george` (UK man) |
 | `music` | `true` = default background music, `false` = none, or a file name from assets |
-| `finish` | optional polish pass through Concat, exported at 60 fps: `false` (default), `"clean"` (60 fps only), `"film"` (warm highlight halo, soft corners), `"glow"` (soft bloom). Skipped with a warning if Concat is not installed |
+| `finish` | optional polish pass through xFlow, exported at 60 fps: `false` (default), `"clean"` (60 fps only), `"film"` (warm highlight halo, soft corners), `"glow"` (soft bloom). Skipped with a warning if xFlow is not installed |
 | `brand.logo` | only if a logo file was provided in the brief's file list |
 
 ## Scene types

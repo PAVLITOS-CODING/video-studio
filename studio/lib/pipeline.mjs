@@ -190,10 +190,10 @@ export async function build(jobDir, emit = noop) {
     onProgress: ({ progress }) => emit({ stage: "render", pct: progress, msg: `Rendering video ${Math.round(progress * 100)}%` }),
   });
 
-  // Optional polish through Concat (60 fps, grain, glow...). Its output is already broadcast range.
+  // Optional polish through xFlow (60 fps, grain, glow...). Its output is already broadcast range.
   let finished = null;
   if (video.finish) {
-    if (!finishAvailable()) warnings.push(`"finish": "${video.finish}" was skipped because Concat is not installed (see studio/AUTHORING.md).`);
+    if (!finishAvailable()) warnings.push(`"finish": "${video.finish}" was skipped because xFlow is not installed (see studio/AUTHORING.md).`);
     else {
       try {
         finished = await finishVideo({ input: silent, output: path.join(work, "finished.mp4"), workDir: path.join(work, "finish"), preset: video.finish, emit });
@@ -225,6 +225,27 @@ export async function build(jobDir, emit = noop) {
   await run("ffmpeg", ["-y", "-v", "error", "-ss", "2", "-i", `${base}.mp4`, "-frames:v", "1", "-q:v", "3", `${base}.jpg`]).catch(() => {});
   emit({ stage: "finish", pct: 1, msg: "Done" });
   return { video: `${base}.mp4`, srt: `${base}.srt`, thumbnail: `${base}.jpg`, seconds: props.durationInFrames / props.fps, warnings };
+}
+
+/**
+ * The picture without burned-in captions, for editing in xFlow (where captions are real, restylable layers).
+ * Reuses the last build's props, voice and cached animations; only the Remotion render runs again.
+ */
+export async function renderEditorPicture(jobDir, emit = noop) {
+  const file = path.join(jobDir, "work", "props.json");
+  if (!fs.existsSync(file)) throw new Error("Build the video first (there is nothing to edit yet).");
+  const props = { ...readJson(file), captions: false };
+  const { work, pub } = prepareWork(jobDir);
+  await prepareAnimations(props, jobDir, pub, emit, { mode: "build" });
+  const serveUrl = await bundleJob(pub, emit, "Preparing the video engine");
+  const { selectComposition, renderMedia } = requireRemotion("@remotion/renderer");
+  const composition = await selectComposition({ serveUrl, id: "StudioVideo", inputProps: props });
+  const output = path.join(work, "silent-nocaptions.mp4");
+  await renderMedia({
+    composition, serveUrl, codec: "h264", outputLocation: output, inputProps: props, crf: 16, imageFormat: "jpeg", muted: true, concurrency: concurrency(),
+    onProgress: ({ progress }) => emit({ stage: "editor", pct: progress * 0.9, msg: `Rendering the editable picture ${Math.round(progress * 100)}%` }),
+  });
+  return output;
 }
 
 export function newJobDir(jobsDir, name = "video") {
