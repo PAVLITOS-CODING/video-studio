@@ -84,12 +84,12 @@ foreach ($f in @(@{n='kokoro-v1.0.onnx'; min=300MB; alt="$legacy\models\kokoro-v
 }
 
 Say 'Step 6 of 8: image models (about 180 MB, one time)'
-& $venvPy -I (Join-Path $Root 'studiopyision_models.py')
+& $venvPy -I (Join-Path $Root 'studio\py\vision_models.py')
 if ($LASTEXITCODE -ne 0) { Warn 'Image models could not be downloaded now. They are fetched again the first time they are needed.' } else { Ok 'image models' }
 
 Say 'Step 7 of 8: xFlow timeline editor (about 100 MB, one time)'
-$ed = Get-Content (Join-Path $Root 'studioeditor-release.json') -Raw | ConvertFrom-Json
-$edExe = Join-Path $env:LOCALAPPDATA 'ProgramsConcatconcat.exe'
+$ed = Get-Content (Join-Path $Root 'studio\editor-release.json') -Raw | ConvertFrom-Json
+$edExe = Join-Path $env:LOCALAPPDATA 'Programs\Concat\concat.exe'
 if (Test-Path $edExe) { Skip 'xFlow editor' }
 else {
   $dl = Join-Path $env:TEMP $ed.file
