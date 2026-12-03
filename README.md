@@ -19,7 +19,7 @@ Your videos are saved on this PC in the `jobs` folder. Nothing is uploaded anywh
 
 ## Setting up a new Windows PC (once)
 
-You need a Claude account (Pro is enough) and a GitHub account that has access to this repo.
+You need a Claude account (Pro is enough). The repo is public, so no GitHub account is needed.
 
 ```powershell
 winget install --id Git.Git -e
@@ -55,3 +55,7 @@ Try it without the UI: copy `studio/examples/demo` to `jobs/demo`, then `node st
 Not in git: `jobs/`, all videos, `node_modules`, `tools/*-venv`, `tools/models`. Finished videos are rebuilt from scripts or attached to GitHub Releases.
 
 The older AdsInTxt project still lives here (`video-projects/remotion-studio/src/explainer*`); its notes are in `docs/archive/`. `scripts/setup-laptop.ps1` is the old full developer setup (Whisper etc.); regular PCs only need `Install.bat`.
+
+## License
+
+The studio code is released under the [MIT License](LICENSE). The tools and models it uses keep their own licences, listed in [THIRD_PARTY.md](THIRD_PARTY.md) (for example Remotion needs a company licence for larger teams). The default background music is not part of the repository; add your own `background_music.mp3` in the project root, or the studio makes videos without music.
