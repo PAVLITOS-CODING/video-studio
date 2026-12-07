@@ -4,8 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const FORMATS = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080] };
-export const THEMES = ["warm-light", "night", "clean-blue"];
-export const SCENE_TYPES = ["title", "section", "bullets", "image", "animate", "clip", "logos3d", "stat", "steps", "compare", "quote", "cta"];
+export const THEMES = ["warm-light", "night", "clean-blue", "tsavalos"];
+export const SCENE_TYPES = ["title", "section", "bullets", "image", "animate", "clip", "logos3d", "stat", "steps", "compare", "quote", "cta", "checklist", "notifications", "toggles", "graph", "word", "countdown", "product"];
+export const WORD_STYLES = ["slam", "strike", "confetti", "neon", "stamp"];
+export const MOVES = ["orbit", "push", "rise", "float"]; // product scene camera moves
 export const EFFECTS = ["auto", "characters", "bounce"];
 export const PIECES = ["letters", "whole", "sign"];
 export const DEFAULT_VOICE = "af_heart";
@@ -25,6 +27,13 @@ const SCENE_KEYS = {
   compare: ["eyebrow", "title", "subtitle", "left", "right"],
   quote: ["text", "author"],
   cta: ["title", "subtitle", "button", "url"],
+  checklist: ["eyebrow", "title", "subtitle", "items"],
+  notifications: ["eyebrow", "title", "subtitle", "app", "items"],
+  toggles: ["eyebrow", "title", "subtitle", "items"],
+  graph: ["eyebrow", "title", "subtitle", "from", "to", "label", "note"],
+  word: ["word", "style", "subtitle"],
+  countdown: ["eyebrow", "count", "title", "subtitle"],
+  product: ["eyebrow", "title", "subtitle", "image", "move"],
 };
 const COMMON = ["id", "type", "narration", "duration"];
 
@@ -108,7 +117,7 @@ export function validateVideo(raw, { jobDir } = {}) {
       if (!isNum(sc.duration) || sc.duration < 1 || sc.duration > 30) err(`${w}: "duration" must be a number of seconds between 1 and 30.`);
       else out.duration = sc.duration;
     }
-    if (!out.narration && out.duration === undefined && t !== "animate" && t !== "clip" && t !== "logos3d") warn(`${w}: no narration and no duration; the scene lasts 3.5 seconds.`);
+    if (!out.narration && out.duration === undefined && t !== "animate" && t !== "clip" && t !== "logos3d" && t !== "countdown" && t !== "product") warn(`${w}: no narration and no duration; the scene lasts 3.5 seconds.`);
     if (t === "animate" && out.duration !== undefined && out.duration < 8) warn(`${w}: animations look best at 8 to 14 seconds; a shorter "duration" makes the letters rush.`);
 
     const text = (k, { required = false, max = 90 } = {}) => {
@@ -191,6 +200,18 @@ export function validateVideo(raw, { jobDir } = {}) {
         if (out.duration !== undefined && out.duration < 6) warn(`${w}: the flight needs about 6 to 12 seconds; a shorter "duration" makes it rush.`);
         break;
       }
+      case "product": {
+        text("title", { max: 60 });
+        text("subtitle", { max: 90 });
+        if (!isStr(sc.image)) err(`${w}: "image" must be the file name of the product photo (from the job's assets folder).`);
+        else if (jobDir && !fs.existsSync(path.join(jobDir, "assets", sc.image))) err(`${w}: product photo "${sc.image}" was not found in assets/. The product scene needs the real photo.`);
+        else out.image = sc.image;
+        const mv = sc.move ?? "orbit";
+        if (!MOVES.includes(mv)) err(`${w}: "move" must be one of ${MOVES.join(", ")} (got ${JSON.stringify(sc.move)}).`);
+        else out.move = mv;
+        if (out.duration !== undefined && out.duration < 4) warn(`${w}: the camera move needs at least 4 seconds; a shorter "duration" makes it rush.`);
+        break;
+      }
       case "stat":
         text("value", { required: true, max: 14 });
         text("label", { required: true, max: 70 });
@@ -230,6 +251,47 @@ export function validateVideo(raw, { jobDir } = {}) {
         text("button", { max: 30 });
         text("url", { max: 60 });
         break;
+      case "checklist":
+      case "toggles":
+        text("title", { max: 70 });
+        text("subtitle", { max: 120 });
+        list("items", 2, 6, t === "toggles" ? 45 : 60);
+        break;
+      case "notifications":
+        text("title", { max: 70 });
+        text("subtitle", { max: 120 });
+        text("app", { max: 30 });
+        list("items", 1, 5, 90);
+        break;
+      case "graph": {
+        text("title", { max: 70 });
+        text("subtitle", { max: 120 });
+        text("label", { max: 60 });
+        text("note", { max: 160 });
+        for (const k of ["from", "to"]) {
+          if (sc[k] === undefined) continue;
+          if (!(isStr(sc[k]) && /^[^\d-]*-?[\d.,]+.{0,4}$/.test(sc[k].trim()))) err(`${w}: "${k}" must be a number written as text, like "12K", "59%", "$1,200" (got ${JSON.stringify(sc[k])}).`);
+          else out[k] = sc[k].trim();
+        }
+        if (sc.to === undefined) err(`${w}: "to" (the number the graph climbs to, as text like "59%") is required.`);
+        break;
+      }
+      case "word": {
+        text("word", { required: true, max: 18 });
+        text("subtitle", { max: 80 });
+        const style = sc.style ?? "slam";
+        if (!WORD_STYLES.includes(style)) err(`${w}: "style" must be one of ${WORD_STYLES.join(", ")} (got ${JSON.stringify(sc.style)}).`);
+        else out.style = style;
+        break;
+      }
+      case "countdown": {
+        text("title", { max: 50 });
+        text("subtitle", { max: 120 });
+        const count = sc.count ?? 3;
+        if (!Number.isInteger(count) || count < 2 || count > 10) err(`${w}: "count" must be a whole number from 2 to 10 (got ${JSON.stringify(sc.count)}).`);
+        else out.count = count;
+        break;
+      }
     }
     v.scenes.push(out);
   });

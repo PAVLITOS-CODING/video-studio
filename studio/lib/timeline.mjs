@@ -72,6 +72,10 @@ export function buildProps(video, voiceSeconds, { jobDir } = {}) {
     if (s.type === "animate") durationFrames = Math.max(durationFrames, Math.round((s.duration ?? 10) * FPS));
     // the logo flight needs time to play: at least its own duration (default 9 s)
     if (s.type === "logos3d") durationFrames = Math.max(durationFrames, Math.round((s.duration ?? 9) * FPS));
+    // a product shot needs time for its camera move and light sweep: at least its own duration (default 6 s)
+    if (s.type === "product") durationFrames = Math.max(durationFrames, Math.round((s.duration ?? 6) * FPS));
+    // a countdown needs one beat per number (24 frames, see COUNTDOWN_STEP in effects.tsx) plus time for the title
+    if (s.type === "countdown") durationFrames = Math.max(durationFrames, lead + (s.count ?? 3) * 24 + (s.title ? 66 : 24));
     // a video clip plays for its own length (from "start", at most 20 s) unless "duration" says otherwise; narration can make the scene longer
     let videoFrames = 0;
     if (s.type === "clip" && jobDir) {

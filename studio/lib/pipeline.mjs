@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { concurrency, DEFAULT_MUSIC, REMOTION_DIR, requireRemotion, TTS_PY, ROOT } from "./env.mjs";
 import { prepareAnimations } from "./animate.mjs";
 import { prepareLogos3d } from "./logos3d.mjs";
+import { prepareProducts } from "./product.mjs";
 import { buildProps, estimateSeconds, toSrt } from "./timeline.mjs";
 import { finishAvailable, finishVideo } from "./finish.mjs";
 import { validateVideo } from "./validate.mjs";
@@ -80,6 +81,7 @@ export async function preview(jobDir, emit = noop) {
   const props = buildProps(video, est, { jobDir });
   await prepareAnimations(props, jobDir, pub, emit, { mode: "preview" });
   await prepareLogos3d(props, jobDir, pub, emit);
+  await prepareProducts(props, jobDir, pub, emit);
   const serveUrl = await bundleJob(pub, emit, "Preparing the video engine");
   const { selectComposition, renderStill } = requireRemotion("@remotion/renderer");
   const composition = await selectComposition({ serveUrl, id: "StudioVideo", inputProps: props });
@@ -174,6 +176,7 @@ export async function build(jobDir, emit = noop) {
   const props = buildProps(video, voiceSeconds, { jobDir });
   await prepareAnimations(props, jobDir, pub, emit, { mode: "build" });
   await prepareLogos3d(props, jobDir, pub, emit);
+  await prepareProducts(props, jobDir, pub, emit);
   fs.writeFileSync(path.join(work, "props.json"), JSON.stringify(props, null, 1));
   const mix = await makeAudio(video, props, voiceSeconds, work, jobDir, emit);
 
@@ -242,6 +245,7 @@ export async function renderEditorPicture(jobDir, emit = noop) {
   const { work, pub } = prepareWork(jobDir);
   await prepareAnimations(props, jobDir, pub, emit, { mode: "build" });
   await prepareLogos3d(props, jobDir, pub, emit);
+  await prepareProducts(props, jobDir, pub, emit);
   const serveUrl = await bundleJob(pub, emit, "Preparing the video engine");
   const { selectComposition, renderMedia } = requireRemotion("@remotion/renderer");
   const composition = await selectComposition({ serveUrl, id: "StudioVideo", inputProps: props });

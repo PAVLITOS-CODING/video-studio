@@ -4,6 +4,8 @@ import type { SceneProps, StudioProps } from "./types";
 import type { Theme } from "./theme";
 import { pad, revealAt, Rise, useLayout, useSpring } from "./ui";
 import { Logos3DBlock } from "./Logos3D";
+import { ProductBlock } from "./Product3D";
+import { ChecklistBlock, CountdownBlock, GraphBlock, NotificationsBlock, TogglesBlock, WordBlock } from "./effects";
 
 export type BlockProps = { s: SceneProps; t: Theme; accent: string; brand: StudioProps["brand"] };
 
@@ -21,14 +23,14 @@ const Eyebrow: React.FC<{ text?: string; accent: string; delay?: number }> = ({ 
   if (!text) return null;
   return (
     <Rise delay={delay}>
-      <div style={{ fontSize: 26 * u, letterSpacing: 5 * u, textTransform: "uppercase", color: accent, fontWeight: 700 }}>
+      <div style={{ fontSize: 30 * u, letterSpacing: 5 * u, textTransform: "uppercase", color: accent, fontWeight: 700 }}>
         {text}
       </div>
     </Rise>
   );
 };
 
-const Heading: React.FC<{ s: SceneProps; t: Theme; accent: string; size?: number; delay?: number }> = ({
+export const Heading: React.FC<{ s: SceneProps; t: Theme; accent: string; size?: number; delay?: number }> = ({
   s,
   t,
   accent,
@@ -41,7 +43,7 @@ const Heading: React.FC<{ s: SceneProps; t: Theme; accent: string; size?: number
   return (
     <div>
       <Eyebrow text={s.eyebrow} accent={accent} delay={delay} />
-      <div style={{ fontSize: fs, fontWeight: 800, lineHeight: 1.08, color: t.ink, letterSpacing: -1.5 * u, marginTop: s.eyebrow ? 14 * u : 0 }}>
+      <div style={{ fontFamily: t.headFont, fontSize: fs, fontWeight: 800, lineHeight: 1.1, color: t.ink, letterSpacing: -1.5 * u, marginTop: s.eyebrow ? 14 * u : 0 }}>
         {s.title.split(" ").map((w, i) => (
           <Word key={i} delay={delay + 4 + i * 3}>
             {w}
@@ -50,14 +52,14 @@ const Heading: React.FC<{ s: SceneProps; t: Theme; accent: string; size?: number
       </div>
       {s.subtitle ? (
         <Rise delay={delay + 10}>
-          <div style={{ fontSize: 34 * u, color: t.soft, marginTop: 18 * u, lineHeight: 1.35, fontWeight: 500 }}>{s.subtitle}</div>
+          <div style={{ fontSize: 42 * u, color: t.soft, marginTop: 18 * u, lineHeight: 1.35, fontWeight: 500 }}>{s.subtitle}</div>
         </Rise>
       ) : null}
     </div>
   );
 };
 
-const Frame: React.FC<{ children: React.ReactNode; justify?: "center" | "flex-start"; gap?: number }> = ({
+export const Frame: React.FC<{ children: React.ReactNode; justify?: "center" | "flex-start"; gap?: number }> = ({
   children,
   justify = "center",
   gap = 48,
@@ -88,6 +90,7 @@ export const TitleBlock: React.FC<BlockProps> = ({ s, t, accent, brand }) => {
       <Eyebrow text={s.eyebrow} accent={accent} delay={4} />
       <div
         style={{
+          fontFamily: t.headFont,
           fontSize: (portrait ? 108 : 124) * u,
           fontWeight: 800,
           lineHeight: 1.03,
@@ -105,7 +108,7 @@ export const TitleBlock: React.FC<BlockProps> = ({ s, t, accent, brand }) => {
       <div style={{ height: 10 * u, width: 220 * u * bar, background: accent, borderRadius: 6 * u, marginTop: 36 * u }} />
       {s.subtitle ? (
         <Rise delay={22}>
-          <div style={{ fontSize: 40 * u, color: t.soft, marginTop: 34 * u, lineHeight: 1.35, fontWeight: 500, maxWidth: portrait ? "100%" : "70%" }}>
+          <div style={{ fontSize: 48 * u, color: t.soft, marginTop: 34 * u, lineHeight: 1.35, fontWeight: 500, maxWidth: portrait ? "100%" : "70%" }}>
             {s.subtitle}
           </div>
         </Rise>
@@ -132,7 +135,7 @@ export const SectionBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
 export const BulletsBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
   const { u, portrait } = useLayout();
   const items = s.items ?? [];
-  const fs = (items.length > 4 ? 36 : 42) * u;
+  const fs = (items.length > 4 ? 42 : 48) * u;
   return (
     <Frame>
       <Heading s={s} t={t} accent={accent} size={portrait ? 70 : 72} />
@@ -167,7 +170,7 @@ export const ImageBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
   const frame = useCurrentFrame();
   const hasTitle = Boolean(s.title);
   const maxW = portrait ? width - 120 * u : width - 280 * u;
-  const maxH = portrait ? height * 0.44 : height * (hasTitle ? 0.46 : 0.6);
+  const maxH = portrait ? height * 0.44 : height * (hasTitle ? 0.46 : 0.64);
   const aspect = s.imageW && s.imageH ? s.imageW / s.imageH : 16 / 10;
   let w = maxW;
   let h = w / aspect;
@@ -212,9 +215,9 @@ export const ImageBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
                 top: `${s.ring[1]}%`,
                 width: `${s.ring[2]}%`,
                 height: `${s.ring[3]}%`,
-                border: `${6 * u}px solid ${accent}`,
+                border: `${7 * u}px solid ${t.ring ?? accent}`,
                 borderRadius: 16 * u,
-                boxShadow: `0 0 0 ${8 * u}px ${accent}33`,
+                boxShadow: `0 0 0 ${8 * u}px ${(t.ring ?? accent)}44, 0 0 ${30 * u}px ${(t.ring ?? accent)}88`,
                 opacity: ringIn,
                 transform: `scale(${(0.9 + 0.1 * ringIn) * ringPulse})`,
               }}
@@ -223,7 +226,7 @@ export const ImageBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
         </div>
         {s.label && s.image ? (
           <Rise delay={s.leadFrames + 14}>
-            <div style={{ fontSize: 32 * u, color: t.soft, fontWeight: 600, textAlign: "center" }}>{s.label}</div>
+            <div style={{ fontSize: 46 * u, color: t.ink, fontWeight: 600, textAlign: "center", lineHeight: 1.25, maxWidth: width - 240 * u }}>{s.label}</div>
           </Rise>
         ) : null}
       </div>
@@ -361,12 +364,12 @@ export const StepsBlock: React.FC<BlockProps> = ({ s, t, accent }) => {
                 boxShadow: `0 ${14 * u}px ${40 * u}px ${t.shadow}`,
               }}
             >
-              <div style={{ width: 68 * u, height: 68 * u, borderRadius: "50%", background: accent, color: t.onAccent, fontSize: 36 * u, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <div style={{ width: 80 * u, height: 80 * u, borderRadius: "50%", background: accent, color: t.onAccent, fontSize: 44 * u, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                 {i + 1}
               </div>
               <div>
-                <div style={{ fontSize: 38 * u, fontWeight: 700, color: t.ink, lineHeight: 1.2 }}>{st.title}</div>
-                {st.text ? <div style={{ fontSize: 28 * u, color: t.soft, marginTop: 8 * u, lineHeight: 1.4 }}>{st.text}</div> : null}
+                <div style={{ fontFamily: t.headFont, fontSize: 46 * u, fontWeight: 700, color: t.ink, lineHeight: 1.2 }}>{st.title}</div>
+                {st.text ? <div style={{ fontSize: 36 * u, color: t.soft, marginTop: 10 * u, lineHeight: 1.35 }}>{st.text}</div> : null}
               </div>
             </div>
           </Rise>
@@ -442,7 +445,7 @@ export const CtaBlock: React.FC<BlockProps> = ({ s, t, accent, brand }) => {
       <Rise delay={0} style={{ marginBottom: 40 * u }}>
         <BrandMark brand={brand} t={t} big />
       </Rise>
-      <div style={{ fontSize: (portrait ? 96 : 104) * u, fontWeight: 800, color: t.ink, lineHeight: 1.05, letterSpacing: -3 * u }}>
+      <div style={{ fontFamily: t.headFont, fontSize: (portrait ? 96 : 104) * u, fontWeight: 800, color: t.ink, lineHeight: 1.1, letterSpacing: -3 * u }}>
         {(s.title ?? "").split(" ").map((w, i) => (
           <Word key={i} delay={6 + i * 3}>
             {w}
@@ -451,7 +454,7 @@ export const CtaBlock: React.FC<BlockProps> = ({ s, t, accent, brand }) => {
       </div>
       {s.subtitle ? (
         <Rise delay={18}>
-          <div style={{ fontSize: 38 * u, color: t.soft, marginTop: 26 * u, lineHeight: 1.35 }}>{s.subtitle}</div>
+          <div style={{ fontSize: 46 * u, color: t.soft, marginTop: 26 * u, lineHeight: 1.35 }}>{s.subtitle}</div>
         </Rise>
       ) : null}
       {s.button ? (
@@ -462,7 +465,7 @@ export const CtaBlock: React.FC<BlockProps> = ({ s, t, accent, brand }) => {
               marginTop: 52 * u,
               background: accent,
               color: t.onAccent,
-              fontSize: 46 * u,
+              fontSize: 54 * u,
               fontWeight: 700,
               padding: `${26 * u}px ${58 * u}px`,
               borderRadius: 999,
@@ -476,7 +479,7 @@ export const CtaBlock: React.FC<BlockProps> = ({ s, t, accent, brand }) => {
       ) : null}
       {s.url ? (
         <Rise delay={s.leadFrames + 26}>
-          <div style={{ fontSize: 36 * u, color: t.soft, marginTop: 30 * u, fontWeight: 600 }}>{s.url}</div>
+          <div style={{ fontSize: 42 * u, color: t.soft, marginTop: 30 * u, fontWeight: 600 }}>{s.url}</div>
         </Rise>
       ) : null}
     </AbsoluteFill>
@@ -486,10 +489,10 @@ export const CtaBlock: React.FC<BlockProps> = ({ s, t, accent, brand }) => {
 // ---------------------------------------------------------------- brand mark
 export const BrandMark: React.FC<{ brand: StudioProps["brand"]; t: Theme; big?: boolean }> = ({ brand, t, big }) => {
   const { u } = useLayout();
-  const h = (big ? 84 : 46) * u;
   if (brand.logo) {
+    const lh = (big ? 150 : 72) * u;
     const aspect = brand.logoW && brand.logoH ? brand.logoW / brand.logoH : 1;
-    return <Img src={staticFile(brand.logo)} style={{ height: h, width: h * aspect, objectFit: "contain" }} />;
+    return <Img src={staticFile(brand.logo)} style={{ height: lh, width: lh * aspect, objectFit: "contain" }} />;
   }
   if (brand.name) {
     return <div style={{ fontSize: (big ? 44 : 28) * u, fontWeight: 800, color: t.ink, letterSpacing: -0.5 * u }}>{brand.name}</div>;
@@ -505,9 +508,16 @@ export const BLOCKS: Record<SceneProps["type"], React.FC<BlockProps>> = {
   animate: AnimateBlock,
   clip: ClipBlock,
   logos3d: Logos3DBlock,
+  product: ProductBlock,
   stat: StatBlock,
   steps: StepsBlock,
   compare: CompareBlock,
   quote: QuoteBlock,
   cta: CtaBlock,
+  checklist: ChecklistBlock,
+  notifications: NotificationsBlock,
+  toggles: TogglesBlock,
+  graph: GraphBlock,
+  word: WordBlock,
+  countdown: CountdownBlock,
 };

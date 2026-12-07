@@ -75,8 +75,10 @@ const SceneWrap: React.FC<{ s: SceneProps; props: StudioProps; t: Theme; accent:
     : last
     ? interpolate(f, [dur - 14, dur], [1, 0], { easing: Easing.inOut(Easing.cubic), extrapolateLeft: "clamp", extrapolateRight: "clamp" })
     : interpolate(f, [dur - 4, dur + SCENE_OVERLAP - 2], [1, 0], { easing: Easing.in(Easing.cubic), extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const showMark = s.type !== "title" && s.type !== "cta" && s.type !== "animate" && s.type !== "logos3d";
-  const drift = s.type === "animate" || s.type === "logos3d" ? 0 : interpolate(f, [0, dur + SCENE_OVERLAP], [0, 1], { easing: Easing.inOut(Easing.sin), extrapolateRight: "clamp" });
+  // full-screen moments (and the dark neon word) go without the small brand mark
+  const showMark = !["title", "cta", "animate", "logos3d", "word", "countdown"].includes(s.type);
+  // scenes with their own camera move do not drift on top of it
+  const drift = s.type === "animate" || s.type === "logos3d" || s.type === "product" ? 0 : interpolate(f, [0, dur + SCENE_OVERLAP], [0, 1], { easing: Easing.inOut(Easing.sin), extrapolateRight: "clamp" });
   const ty = (1 - inn) * 22 * u - (1 - out) * 16 * u;
   const scale = 1 + drift * 0.022 - (1 - out) * 0.015;
   return (
@@ -99,7 +101,7 @@ export const StudioVideo: React.FC<StudioProps> = (props) => {
   const accent = props.accent ?? t.accent;
   const f = useCurrentFrame();
   return (
-    <AbsoluteFill style={{ fontFamily: FONT }}>
+    <AbsoluteFill style={{ fontFamily: t.font ?? FONT }}>
       <Background t={t} accent={accent} />
       {props.scenes.map((s, i) => {
         const last = i === props.scenes.length - 1;

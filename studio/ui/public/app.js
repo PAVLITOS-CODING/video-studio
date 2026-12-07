@@ -80,6 +80,7 @@ const THEMES = {
   "warm-light": { name: "Warm and friendly", bg: "linear-gradient(135deg,#fff8f1,#ffedd9)", ink: "#1c1538", accent: "#ff6a1f" },
   night: { name: "Dark and techy", bg: "linear-gradient(135deg,#0b0620,#1a0f45)", ink: "#f6f3ff", accent: "#ff8c4a" },
   "clean-blue": { name: "Clean and corporate", bg: "linear-gradient(135deg,#f5f9fd,#e4eef9)", ink: "#0f2540", accent: "#2563eb" },
+  tsavalos: { name: "Burgundy and gold (Greek-ready)", bg: "linear-gradient(135deg,#35171a,#5a2524)", ink: "#fbf1da", accent: "#d9ae4b" },
 };
 
 async function refreshStatus() {

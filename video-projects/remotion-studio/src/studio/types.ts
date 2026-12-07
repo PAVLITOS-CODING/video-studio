@@ -13,7 +13,14 @@ export type SceneType =
   | "steps"
   | "compare"
   | "quote"
-  | "cta";
+  | "cta"
+  | "checklist"
+  | "notifications"
+  | "toggles"
+  | "graph"
+  | "word"
+  | "countdown"
+  | "product";
 
 export type CaptionChunk = { text: string; from: number; to: number }; // frames, relative to scene start
 
@@ -67,6 +74,19 @@ export type SceneProps = {
   // cta
   button?: string;
   url?: string;
+  // notifications: the sender shown on every banner (default: the brand name)
+  app?: string;
+  // graph: the number the line starts and ends at, as text ("12K", "59%")
+  from?: string;
+  to?: string;
+  // word: the big word and how it arrives
+  word?: string;
+  style?: "slam" | "strike" | "confetti" | "neon" | "stamp";
+  // countdown: the number it counts down from
+  count?: number;
+  // product: one product photo in 3D (cut out, depth and normal maps made by studio/lib/product.mjs)
+  product?: { src: string; depth: string; normal: string; w: number; h: number; relief?: number; color?: string; lum?: number };
+  move?: "orbit" | "push" | "rise" | "float";
 };
 
 export type StudioProps = {
@@ -74,7 +94,7 @@ export type StudioProps = {
   height: number;
   fps: number;
   durationInFrames: number;
-  theme: "warm-light" | "night" | "clean-blue";
+  theme: "warm-light" | "night" | "clean-blue" | "tsavalos";
   accent?: string;
   brand: { name?: string; logo?: string; logoW?: number; logoH?: number };
   captions: boolean;

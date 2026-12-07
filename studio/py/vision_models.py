@@ -1,7 +1,9 @@
-"""Free, local ONNX vision models used by the animate scene (CPU only, onnxruntime).
+"""Free, local ONNX vision models used by the animate, logos3d and product scenes (CPU only, onnxruntime).
 
   isnet-general-use     object cut-out (any object, soft edges)      Apache-2.0  https://github.com/xuebinqin/DIS
   realesr-general-x4v3  4x photo upscaler / restorer                 BSD-3       https://github.com/xinntao/Real-ESRGAN
+  depth-anything-v2-small  depth from one photo (near/far)           Apache-2.0  https://github.com/DepthAnything/Depth-Anything-V2
+                        (only the Small model is Apache-2.0; Base/Large/Giant are non-commercial, never use them)
 
 Files are downloaded once into tools/models/vision/ and checked against a SHA-256 before use.
 Each file is checked against a pinned SHA-256 digest, so a corrupted or swapped download is never used.
@@ -27,6 +29,11 @@ MODELS = {
         file="realesr-general-x4v3.onnx",
         sha256="1940a93ee08283a0a7286183186357b1688fe9fa8ede74604b424586aaddf112",
         url="https://huggingface.co/CoderViking/realesr-general-x4v3-onnx/resolve/c6a971706797c7502945a2b4c4274fce4900d4ab/realesr-general-x4v3.onnx",
+    ),
+    "depth": dict(
+        file="depth-anything-v2-small.onnx",
+        sha256="afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c",
+        url="https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx",
     ),
 }
 
@@ -120,6 +127,24 @@ def upscale4x(bgr, tile=192, pad=12):
             r = s.run(None, {name: t.transpose(2, 0, 1)[None].astype(np.float32)})[0][0].transpose(1, 2, 0)
             out[y * 4 : y1 * 4, x * 4 : x1 * 4] = r[pad * 4 : pad * 4 + (y1 - y) * 4, pad * 4 : pad * 4 + (x1 - x) * 4]
     return cv2.cvtColor((out.clip(0, 1) * 255.0 + 0.5).astype(np.uint8), cv2.COLOR_RGB2BGR)
+
+
+def depth_map(bgr, side=518):
+    """Depth Anything V2 Small: relative depth (float 0-1, 1 = nearest), same size as the input. None if unavailable."""
+    import cv2
+
+    s = session("depth")
+    if s is None:
+        return None
+    h, w = bgr.shape[:2]
+    k = side / max(h, w)
+    th, tw = max(14, round(h * k / 14) * 14), max(14, round(w * k / 14) * 14)
+    rgb = cv2.cvtColor(cv2.resize(bgr, (tw, th), interpolation=cv2.INTER_CUBIC), cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+    rgb = (rgb - np.array([0.485, 0.456, 0.406], np.float32)) / np.array([0.229, 0.224, 0.225], np.float32)
+    pred = s.run(None, {s.get_inputs()[0].name: rgb.transpose(2, 0, 1)[None].astype(np.float32)})[0]
+    pred = np.squeeze(pred).astype(np.float32)
+    pred = (pred - pred.min()) / max(float(pred.max() - pred.min()), 1e-6)
+    return cv2.resize(pred, (w, h), interpolation=cv2.INTER_CUBIC).clip(0, 1)
 
 
 if __name__ == "__main__":

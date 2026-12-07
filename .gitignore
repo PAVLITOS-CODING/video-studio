@@ -42,3 +42,6 @@ video-projects/remotion-studio/.remotion/
 
 # installer build output
 dist/
+
+# local secrets (API keys): never commit
+.env.local
