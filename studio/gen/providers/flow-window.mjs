@@ -8,7 +8,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const HOME = () => process.env.FLOW_MCP_HOME ?? path.join(os.homedir(), ".flow-mcp");
 const PORT = () => Number(process.env.FLOW_MCP_CDP_PORT ?? 9333);
@@ -99,13 +100,28 @@ async function setBounds(bounds) {
   return tab;
 }
 
-/** Moves the Flow window off-screen (it keeps working). */
+/**
+ * Windows only: takes the hidden window's button off the taskbar (an icon that opens nothing only confuses), or puts
+ * it back. Runs flow-taskbar.ps1 as an encoded command, so PowerShell's script policy does not block it.
+ */
+function taskbar(mode) {
+  if (process.platform !== "win32" || process.env.FLOW_STUDIO_WINDOW === "off") return Promise.resolve();
+  const script = fs.readFileSync(fileURLToPath(new URL("./flow-taskbar.ps1", import.meta.url)), "utf8");
+  const cmd = Buffer.from(`& {
+${script}
+} -Mode ${mode} -Port ${PORT()}`, "utf16le").toString("base64");
+  return new Promise((res) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", cmd], { windowsHide: true, timeout: 30000 }, () => res()));
+}
+
+/** Moves the Flow window off-screen and off the taskbar (it keeps working). */
 export async function hideWindow() {
   await setBounds(HIDDEN);
+  await taskbar("hide");
 }
 
 /** Brings the Flow window on screen, e.g. to sign in to Google. */
 export async function showWindow(url = null) {
+  await taskbar("show");
   const tab = await setBounds(SHOWN);
   if (url) await cdp(tab.webSocketDebuggerUrl, "Page.navigate", { url });
   await fetch(`${CDP()}/json/activate/${tab.id}`, { signal: AbortSignal.timeout(2000) }).catch(() => {});
