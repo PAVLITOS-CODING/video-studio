@@ -21,6 +21,8 @@ const PORT = () => Number(process.env.FLOW_MCP_PORT ?? 8787);
 const BASE = () => `http://127.0.0.1:${PORT()}`;
 const PROJECT = "xflow-studio"; // folder name flow-mcp uses for downloads
 const VIDEO_EXT = /\.(mp4|mov|webm)$/i;
+// flow-mcp passes Playwright errors through; drop their terminal colour codes and keep the first lines
+const clean = (m) => String(m ?? "").replace(/\x1b\[[0-9;]*m/g, "").split("\n").filter(Boolean).slice(0, 3).join(" ").slice(0, 400);
 
 const installed = () => fs.existsSync(path.join(FLOW_DIR(), "dist", "server.js"));
 const token = () => {
@@ -68,7 +70,7 @@ async function api(method, args, { timeout = 60000 } = {}) {
     throw new ProviderError(`flow-mcp did not answer (${e.message}).`, { accepted: null, retryable: true });
   }
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ProviderError(body.error ?? `flow-mcp answered ${r.status}.`, { status: r.status, accepted: false });
+  if (!r.ok) throw new ProviderError(clean(body.error) || `flow-mcp answered ${r.status}.`, { status: r.status, accepted: false });
   return body;
 }
 
@@ -115,7 +117,7 @@ export const flow = {
     if (j.status === "running") return { state: "processing", logs };
     if (j.status === "done") return { state: "completed", logs };
     if (j.status === "cancelled") return { state: "failed", error: "Cancelled before it started (no credits spent).", logs, cancelled: true };
-    return { state: "failed", error: j.error ?? "Flow reported a failure.", logs };
+    return { state: "failed", error: clean(j.error) || "Flow reported a failure.", logs };
   },
 
   async result(job) {
