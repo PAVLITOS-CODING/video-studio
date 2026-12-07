@@ -9,6 +9,7 @@ Added
 - A job flow-mcp forgot after a restart becomes "needs checking" (never resent). 6 new tests with a fake flow-mcp.
 
 - Google Flow without touching Flow: the studio starts Flow's Chrome window off-screen and without a taskbar icon, re-opens its own project (or creates "xFlow Studio" once) and shows the window only for a one-time Google sign-in. New Google Flow panel on Home and in Settings (status, credits left, sign in, show/hide window). A missing sign-in fails a job as "not sent" before anything reaches Flow.
+- Clearer playground: the Create Video / Create Image panel is now numbered steps (which AI, your pictures, describe it, camera, look, size & settings), each with one line on what it does. Settings are grouped with an explanation per option: shape as picture buttons (Landscape for YouTube, Vertical for Reels...), length, sharpness, sound, how many versions, project; Seed, HDR and Draft sit under "Advanced". Options and photo slots the model does not use are hidden instead of greyed out.
 - Photo-shape check: a start/end photo whose shape differs from the clip (e.g. a square still in a 16:9 clip) is flagged in the playground and the price check, and never auto-approved, because the model crops it.
 
 Fixed

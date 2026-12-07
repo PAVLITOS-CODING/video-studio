@@ -374,8 +374,8 @@ function buildSpec(s, m) {
   for (const k of ["duration", "resolution", "aspectRatio"]) if (s[k] !== null && s[k] !== "") request[k] = s[k];
   if (m.profile.supports.audio) request.audio = Boolean(s.audio);
   if (m.profile.supports.seed && String(s.seed).trim() !== "") request.seed = Number(s.seed);
-  if (s.hdr) request.hdr = true;
-  if (s.draft) request.draft = true;
+  if (s.hdr && m.profile.supports.hdr) request.hdr = true;
+  if (s.draft && m.profile.supports.draft) request.draft = true;
   return { modelId: m.id, request, presets: { camera: s.camera || null, effects: s.effects, look: s.look || null, productGuard: Boolean(s.productGuard && (s.startImage || s.referenceImages.length)) }, count: s.count, projectId: s.projectId || null, test: s.test, title: s.prompt.trim().slice(0, 70) || m.name };
 }
 
@@ -386,6 +386,95 @@ async function pagePlayground(kind, arg) {
   $app.innerHTML = `${keyBanner("fal")}<div class="g-play"><div class="g-controls card" id="ctl"></div><div class="g-stage" id="stage"></div></div>`;
   renderControls(kind);
   renderStage(kind);
+}
+
+// ------------------------------------------------------------------ settings panel (plain-language groups)
+const SHAPES = {
+  "16:9": ["Landscape", "YouTube, TV, website"],
+  "9:16": ["Vertical", "Reels, TikTok, Shorts, Stories"],
+  "1:1": ["Square", "Instagram / Facebook post"],
+  "4:5": ["Portrait", "Instagram feed"],
+  "5:4": ["Almost square", "wide-ish post"],
+  "4:3": ["Classic", "presentations, older screens"],
+  "3:4": ["Tall", "Pinterest, product page"],
+  "3:2": ["Photo", "like a camera photo"],
+  "2:3": ["Tall photo", "poster, print"],
+  "21:9": ["Cinema", "very wide film look"],
+  "2:1": ["Wide banner", "website header"],
+  "1:2": ["Tall banner", "phone wallpaper"],
+  "7:5": ["Print", "landscape print"],
+  "5:7": ["Print", "portrait print"],
+  auto: ["Like the photo", "keeps your photo's shape"],
+  adaptive: ["Like the photo", "keeps your photo's shape"],
+};
+const RES = { "360p": "Fast draft, lowest quality", "480p": "Low, cheapest", "720p": "HD, good for phones", "1080p": "Full HD", "1440p": "2K, very sharp", "2160p": "4K, sharpest", "4k": "4K, sharpest", "1k": "Normal", "2k": "Sharp", "4K": "4K, sharpest" };
+const durs = (p) => (p?.durations ?? []).map(Number);
+function shapeIcon(ar) {
+  const r = arRatio(ar);
+  if (!r) return `<span class="g-ar auto"></span>`;
+  const w = r >= 1 ? 22 : Math.round(22 * r);
+  const h = r >= 1 ? Math.round(22 / r) : 22;
+  return `<span class="g-ar" style="width:${w}px;height:${h}px"></span>`;
+}
+function setRow(title, explain, body) {
+  return `<div class="g-set"><div class="g-set-head"><b>${title}</b>${explain ? `<span>${explain}</span>` : ""}</div>${body}</div>`;
+}
+function settingsHtml(kind, s, m, p, sup) {
+  if (!m) return "";
+  const what = kind === "video" ? "clip" : "picture";
+  const rows = [];
+  // Shape
+  const ars = p?.aspectRatios ?? [];
+  if (ars.length) {
+    rows.push(setRow("Shape", `Where the ${what} will be shown.${sup.startImage ? " Match it to your photo so nothing gets cut." : ""}`,
+      `<div class="g-shapes">${ars.map((a) => {
+        const [n, use] = SHAPES[a] ?? [a.replace(/_/g, " "), ""];
+        return `<button class="g-shapebtn ${a === s.aspectRatio ? "on" : ""}" data-ar="${esc(a)}" title="${esc(use)}">${shapeIcon(a)}<span><b>${esc(n)}</b><small>${/:/.test(a) ? esc(a) : ""}${use && /:/.test(a) ? " · " : ""}${esc(use)}</small></span></button>`;
+      }).join("")}</div><p class="hint g-shape" id="shapehint">${shapeHint(s, m)}</p>`));
+  } else if (kind === "video") {
+    rows.push(setRow("Shape", "", `<p class="g-fixed">Same shape as your start photo (this model does not let you choose).</p>`));
+  }
+  // Length
+  const d = durs(p);
+  if (kind === "video" && d.length === 1) {
+    rows.push(setRow("Length", "", `<p class="g-fixed">${d[0]} seconds (fixed for this model).</p>`));
+  } else if (kind === "video" && d.length > 1) {
+    const body = d.length <= 6
+      ? `<div class="g-chips">${d.map((x) => `<button class="g-chip ${x === Number(s.duration) ? "on" : ""}" data-dur="${x}">${x} s</button>`).join("")}</div>`
+      : `<div class="g-range"><input type="range" id="dur" min="0" max="${d.length - 1}" step="1" value="${Math.max(0, d.indexOf(Number(s.duration)))}"><b id="durval">${s.duration} seconds</b></div>`;
+    rows.push(setRow("Length", "Longer clips cost more. 5 to 8 seconds is usually enough for one shot.", body));
+  }
+  // Quality
+  const rs = p?.resolutions ?? [];
+  if (rs.length > 1) {
+    rows.push(setRow("Sharpness", "Higher looks better on big screens but costs more and takes longer.",
+      `<div class="g-chips">${rs.map((r) => `<button class="g-chip ${r === s.resolution ? "on" : ""}" data-res="${esc(r)}" title="${esc(RES[r] ?? "")}">${esc(r.replace(/_/g, " "))}${RES[r] ? ` <small>${esc(RES[r])}</small>` : ""}</button>`).join("")}</div>`));
+  } else if (rs.length === 1) {
+    rows.push(setRow("Sharpness", "", `<p class="g-fixed">${esc(rs[0])} (the only option for this model).</p>`));
+  }
+  // Sound
+  if (kind === "video" && sup.audio) {
+    rows.push(setRow("Sound", "", `<label class="g-check"><input type="checkbox" id="audio" ${s.audio ? "checked" : ""}> Add AI sound to the clip (ambience, effects). Leave off if you will add your own music.</label>`));
+  }
+  // How many
+  rows.push(setRow("How many versions", `Each version is a separate try with a different result, and each one costs the full price.`,
+    `<div class="g-chips">${[1, 2, 3, 4].map((n) => `<button class="g-chip ${n === s.count ? "on" : ""}" data-count="${n}">${n}</button>`).join("")}</div>`));
+  // Project
+  if (B.projects.length) {
+    rows.push(setRow("Save into project", "Optional. Keeps related results together in the Library.",
+      `<select id="project"><option value="">No project</option>${B.projects.map((x) => `<option value="${x.id}" ${x.id === s.projectId ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`));
+  }
+  // Advanced
+  const adv = [];
+  if (sup.draft) adv.push(`<label class="g-check"><input type="checkbox" id="draft" ${s.draft ? "checked" : ""}> <span><b>Draft</b>: a cheaper, rougher preview to test the idea before paying for the real one.</span></label>`);
+  if (sup.hdr) adv.push(`<label class="g-check"><input type="checkbox" id="hdr" ${s.hdr ? "checked" : ""}> <span><b>HDR</b>: richer light and colour for HDR screens. Costs extra.</span></label>`);
+  if (sup.seed) adv.push(`<label class="g-adv-seed"><span><b>Seed</b>: the same number with the same settings gives a very similar result. Leave empty for a new result every time.</span><input type="text" id="seed" value="${esc(s.seed)}" placeholder="random"></label>`);
+  const advBlock = adv.length ? `<details class="g-adv" ${s.draft || s.hdr || s.seed ? "open" : ""}><summary>Advanced (${adv.length})</summary>${adv.join("")}</details>` : "";
+
+  return `<div class="g-sec"><h3><i class="g-step">${kind === "video" ? 6 : 5}</i> Size & settings</h3><p class="hint g-sec-lead">How the finished ${what} will look. Only options this model supports are shown.</p>${rows.join("")}${advBlock}</div>
+
+    <div class="g-sec g-runsec"><label class="g-check g-test"><input type="checkbox" id="test" ${s.test ? "checked" : ""} ${providerReady(m.provider) ? "" : "disabled"}> <span><b>Free test run</b>: makes a placeholder (<b>not AI</b>) to try the steps without spending anything. Untick it for the real thing.</span></label></div>
+`;
 }
 
 function renderControls(kind) {
@@ -402,73 +491,64 @@ function renderControls(kind) {
   const slot = (key, label, multi = false) => {
     const ok = sup[key];
     const vals = multi ? s[key] : s[key] ? [s[key]] : [];
+    if (!ok && !vals.length) return "";
     return `<div class="g-slot ${ok ? "" : "off"}" ${ok ? "" : `title="${esc(m?.name ?? "")} does not use ${esc(label.toLowerCase())}"`}>
       <label>${esc(label)}${p?.roles[key]?.required ? ` <em class="req">required</em>` : ""}</label>
-      <div class="g-ups">${vals.map((id) => upThumb(id, true)).join("")}${ok && (multi || !vals.length) ? `<button class="g-add" data-add="${key}" data-multi="${multi ? 1 : ""}">${ico("up")} ${vals.length ? "Add" : "Upload"}</button>` : ""}${!ok ? `<span class="hint">Not used by this model</span>` : ""}</div></div>`;
+      <div class="g-ups">${vals.map((id) => upThumb(id, true)).join("")}${ok && (multi || !vals.length) ? `<button class="g-add" data-add="${key}" data-multi="${multi ? 1 : ""}">${ico("up")} ${vals.length ? "Add" : "Upload"}</button>` : ""}${!ok ? `<span class="hint">Not used by this model: remove it</span>` : ""}</div></div>`;
   };
   $("#ctl").innerHTML = `
     <div class="g-seg g-modes" role="tablist">${modesOf(kind).map((x) => `<button class="${x.id === s.mode ? "on" : ""}" data-mode="${x.id}" title="${esc(x.hint)}">${esc(x.label)}</button>`).join("")}</div>
 
-    <div class="g-sec"><h3>Model</h3>
+    <div class="g-sec"><h3><i class="g-step">1</i> Which AI makes it</h3><p class="hint g-sec-lead">Automatic picks a model for the level you choose. Pick one yourself only if you know you want it.</p>
       <div class="g-seg small">${QUALITY.map(([id, l, h]) => `<button class="${s.modelId === "auto" && s.quality === id ? "on" : ""}" data-q="${id}" title="${esc(h)}">${l}</button>`).join("")}</div>
       <select id="model"><option value="auto" ${s.modelId === "auto" ? "selected" : ""}>Automatic (${esc(QUALITY.find((q) => q[0] === s.quality)?.[1])}): ${esc(autoModel(s)?.name ?? "none")}</option>
         ${list.map((x) => `<option value="${x.id}" ${s.modelId === x.id ? "selected" : ""} ${x.available ? "" : "disabled"}>${esc(x.name)} · ${esc(x.tier)} · ${priceHint(x)}${x.available ? "" : " (unavailable)"}</option>`).join("")}</select>
       ${m ? `<p class="hint g-mhint"><span class="g-badge ${m.provider === "flow" ? "nat" : ""}">${esc(B.providers.find((x) => x.id === m.provider)?.label ?? m.provider)}</span> ${esc((m.strengths ?? []).join(" · "))}${m.notes ? `<br>${esc(m.notes)}` : ""}${providerReady(m.provider) ? "" : `<br><b>Not connected:</b> ${esc(B.providers.find((x) => x.id === m.provider)?.reason ?? "set it up in Settings")}. Only free test runs are possible.`}</p>` : `<p class="banner bad">No model available for this mode.</p>`}
     </div>
 
-    <div class="g-sec"><h3>Pictures</h3>
-      ${slot("startImage", s.mode === "first-last-frame" ? "Start frame" : "Product photo / start frame")}
-      ${slot("endImage", "End frame")}
-      ${slot("referenceImages", "Reference photos", true)}
+    <div class="g-sec"><h3><i class="g-step">2</i> Your pictures</h3>${(() => {
+        const html = [slot("startImage", s.mode === "first-last-frame" ? "Start frame" : "Product photo / start frame"), slot("endImage", "End frame"), slot("referenceImages", "Reference photos", true)].join("");
+        const lead = !html ? `This mode makes it from your words only. To start from your own photo, pick ${kind === "video" ? "“Image → Video”" : "“Edit / place product”"} at the top.`
+          : sup.startImage && sup.endImage ? "The first and the last frame of the clip. The AI fills in the movement between them."
+          : sup.startImage ? "The photo the clip starts from, usually your product."
+          : "Photos the AI copies the product or the look from.";
+        return `<p class="hint g-sec-lead">${lead}</p>${html}`;
+      })()}
     </div>
 
-    <div class="g-sec"><h3>Describe the shot</h3>
+    <div class="g-sec"><h3><i class="g-step">3</i> Describe it</h3><p class="hint g-sec-lead">In plain words: what we see${kind === "video" ? " and what moves" : ""}. English works best.</p>
       <textarea id="prompt" rows="4" placeholder="${kind === "video" ? "e.g. The perfume bottle stands on wet black stone, slow light sweep across the glass, mist drifting" : "e.g. The bottle on a marble pedestal in a sunlit Mediterranean courtyard"}">${esc(s.prompt)}</textarea>
       <div class="actions"><button class="btn ghost small" id="enhance" ${claudeReady() ? "" : 'disabled title="Needs a Claude API key (Settings)"'}>${ico("wand", 15)} Improve with the Director</button></div>
       <details ${s.negativePrompt ? "open" : ""}><summary>Avoid (negative prompt)</summary><input type="text" id="neg" value="${esc(s.negativePrompt)}" ${why(sup.negativePrompt, "a negative prompt")} placeholder="blurry label, extra objects"></details>
     </div>
 
-    ${kind === "video" ? `<div class="g-sec"><h3>Camera</h3><div class="g-chips">${["", ...lib.camera.map((c) => c.id)].map((id) => {
+    ${kind === "video" ? `<div class="g-sec"><h3><i class="g-step">4</i> Camera move</h3><p class="hint g-sec-lead">How the camera moves during the clip. “None” lets the AI decide.</p><div class="g-chips">${["", ...lib.camera.map((c) => c.id)].map((id) => {
       const c = lib.camera.find((x) => x.id === id);
       return `<button class="g-chip ${s.camera === id ? "on" : ""}" data-cam="${id}" title="${esc(c?.prompt ?? "No camera instruction")}">${c ? esc(c.name) : "None"}${c && camNative(c) ? ` <i class="nat">native</i>` : ""}</button>`;
     }).join("")}</div><p class="hint">“native” = the model's own camera control. The others are written into the prompt (the model usually follows, not always).</p></div>` : ""}
 
-    <div class="g-sec"><h3>${kind === "video" ? "Effects" : "Style"}</h3>
+    <div class="g-sec"><h3><i class="g-step">${kind === "video" ? 5 : 4}</i> ${kind === "video" ? "Effects & look" : "Look"}</h3><p class="hint g-sec-lead">Optional. ${kind === "video" ? "Effects add something to the scene; a look sets light, colour and mood." : "Sets light, colour and mood."} Hover a chip to see what it adds.</p>
       ${kind === "video" ? `<div class="g-chips">${lib.effects.map((e) => `<button class="g-chip ${s.effects.includes(e.id) ? "on" : ""}" data-fx="${e.id}" title="${esc(e.prompt)}${e.risk ? `\n⚠ ${esc(e.risk)}` : ""}">${esc(e.name)}${e.risk ? " ⚠" : ""}</button>`).join("")}</div>` : ""}
       <div class="g-chips">${["", ...lib.looks.map((l) => l.id)].map((id) => `<button class="g-chip ${s.look === id ? "on" : ""}" data-look="${id}">${id ? esc(lib.looks.find((l) => l.id === id).name) : "No look"}</button>`).join("")}</div>
       <label class="g-check"><input type="checkbox" id="guard" ${s.productGuard ? "checked" : ""}> Keep the product exactly as in the photo (shape, colours, logo, label)</label>
     </div>
 
-    <div class="g-sec"><h3>Settings</h3><div class="g-form">
-      <label>Duration<select id="duration" ${why(p?.durations?.length, "a duration choice")}>${(p?.durations ?? []).map((d) => `<option ${Number(d) === Number(s.duration) ? "selected" : ""}>${d}</option>`).join("") || "<option>–</option>"}</select></label>
-      <label>Resolution<select id="resolution" ${why(p?.resolutions?.length, "a resolution choice")}>${(p?.resolutions ?? []).map((d) => `<option ${d === s.resolution ? "selected" : ""}>${d}</option>`).join("") || "<option>–</option>"}</select></label>
-      <label>Aspect ratio<select id="aspect" ${why(p?.aspectRatios?.length, "an aspect ratio choice (it follows the photo)")}>${(p?.aspectRatios ?? []).map((d) => `<option ${d === s.aspectRatio ? "selected" : ""}>${d}</option>`).join("") || "<option>from photo</option>"}</select></label>
-      <p class="hint g-shape" id="shapehint">${shapeHint(s, m)}</p>
-      <label>Seed<input type="text" id="seed" value="${esc(s.seed)}" placeholder="random" ${why(sup.seed, "a seed")}></label>
-      <label class="g-check"><input type="checkbox" id="audio" ${s.audio ? "checked" : ""} ${why(sup.audio, "generated audio")}> Generate sound</label>
-      <label class="g-check"><input type="checkbox" id="hdr" ${s.hdr ? "checked" : ""} ${why(sup.hdr, "HDR")}> HDR (extra cost)</label>
-      <label class="g-check"><input type="checkbox" id="draft" ${s.draft ? "checked" : ""} ${why(sup.draft, "a draft mode")}> Draft (cheaper preview)</label>
-      <label>How many<select id="count">${[1, 2, 3, 4].map((n) => `<option ${n === s.count ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-      <label>Project<select id="project"><option value="">No project</option>${B.projects.map((x) => `<option value="${x.id}" ${x.id === s.projectId ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
-    </div></div>
+    ${settingsHtml(kind, s, m, p, sup)}
 
-    <label class="g-check g-test"><input type="checkbox" id="test" ${s.test ? "checked" : ""} ${m && providerReady(m.provider) ? "" : "disabled"}> <span>Free test run: makes a placeholder clip (<b>not AI</b>) to try the steps without spending anything</span></label>
     <button class="btn big g-go" id="go" ${m ? "" : "disabled"}>${ico("coins")} See the price</button>`;
 
   const rerender = () => renderControls(kind);
   const read = () => {
     s.prompt = $("#prompt").value;
     s.negativePrompt = $("#neg")?.value ?? "";
-    s.duration = $("#duration").disabled ? s.duration : Number($("#duration").value);
-    s.resolution = $("#resolution").disabled ? s.resolution : $("#resolution").value;
-    s.aspectRatio = $("#aspect").disabled ? s.aspectRatio : $("#aspect").value;
-    s.seed = $("#seed").value;
-    s.audio = $("#audio").checked;
-    s.hdr = $("#hdr").checked;
-    s.draft = $("#draft").checked;
-    s.count = Number($("#count").value);
-    s.projectId = $("#project").value;
-    s.test = $("#test").checked;
+    if ($("#seed")) s.seed = $("#seed").value;
+    if ($("#audio")) s.audio = $("#audio").checked;
+    if ($("#hdr")) s.hdr = $("#hdr").checked;
+    if ($("#draft")) s.draft = $("#draft").checked;
+    if ($("#dur")) s.duration = durs(p)[Number($("#dur").value)] ?? s.duration;
+    if ($("#durval")) $("#durval").textContent = `${s.duration} seconds`;
+    if ($("#project")) s.projectId = $("#project").value;
+    if ($("#test")) s.test = $("#test").checked;
     s.productGuard = $("#guard").checked;
     const sh = $("#shapehint");
     if (sh) sh.innerHTML = shapeHint(s, m);
@@ -481,6 +561,10 @@ function renderControls(kind) {
   $$("[data-cam]").forEach((b) => (b.onclick = () => (read(), (s.camera = b.dataset.cam), rerender())));
   $$("[data-fx]").forEach((b) => (b.onclick = () => (read(), (s.effects = s.effects.includes(b.dataset.fx) ? s.effects.filter((x) => x !== b.dataset.fx) : [...s.effects, b.dataset.fx]), rerender())));
   $$("[data-look]").forEach((b) => (b.onclick = () => (read(), (s.look = b.dataset.look), rerender())));
+  $$("[data-ar]").forEach((b) => (b.onclick = () => (read(), (s.aspectRatio = b.dataset.ar), rerender())));
+  $$("[data-dur]").forEach((b) => (b.onclick = () => (read(), (s.duration = Number(b.dataset.dur)), rerender())));
+  $$("[data-res]").forEach((b) => (b.onclick = () => (read(), (s.resolution = b.dataset.res), rerender())));
+  $$("[data-count]").forEach((b) => (b.onclick = () => (read(), (s.count = Number(b.dataset.count)), rerender())));
   $$("[data-rm]").forEach((b) => (b.onclick = (e) => {
     e.stopPropagation();
     read();
@@ -549,7 +633,7 @@ function renderStage(kind, { quote, jobs } = {}) {
   const pic = s.startImage ?? s.referenceImages[0];
   st.innerHTML = `<div class="g-empty card">${pic ? `<img src="${upUrl(pic)}" class="g-preview-img">` : `<div class="orb small"><i></i></div>`}
     <h2>${pic ? "Your product photo" : kind === "video" ? "Your clip will appear here" : "Your image will appear here"}</h2>
-    <p class="hint">Choose a model, a camera move and an effect, then press <b>See the price</b>. Nothing is sent or paid until you approve.</p></div>`;
+    <p class="hint">Fill in the numbered steps, then press <b>See the price</b>. Nothing is sent or paid until you approve.</p></div>`;
   recentFor(kind);
 }
 async function recentFor(kind) {
