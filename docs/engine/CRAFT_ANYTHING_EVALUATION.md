@@ -1,8 +1,50 @@
 # Craft Anything evaluation
 
-Status: **desk evaluation done, hands-on evaluation pending install approval** (2026-12-07).
-Nothing below about runtime behaviour has been checked on this PC yet; it comes from the
-repository and its docs, and is marked as such.
+Status: **installed, verified and smoke-tested on this PC** (2026-12-07). Verdict: **keep as a
+development tool** for two specific jobs (below). It is never a runtime dependency of the studio.
+
+## Hands-on results (2026-12-07)
+
+| Step | Result |
+|---|---|
+| Download | `gh release download v0.6.1` → `tools/craft-anything/download/` (git-ignored): portable zip 69,934,191 B, `SHA256SUMS.txt`, `.asc` |
+| SHA-256 | **match** `bd370fba…de54` (GitHub API digest = `SHA256SUMS.txt` = local file) |
+| GPG signature of `SHA256SUMS.txt` | **not verified**: signing key `568DC1F68F8FAECC797F3C7B006DAF6BB0EF334E` (EdDSA) is not published in the repo; we did not fetch keys from a keyserver |
+| Authenticode | **Valid** on `craft-anything-cli.exe` and `craft-anything.exe`, signer `CN=Learning Machines Inc` (Atlanta, US), Microsoft timestamp |
+| Install | Portable, extracted to `tools/craft-anything/app/craft-anything-0.6.1-windows-x64-portable/` (141 MB). No system installer, no PATH change |
+| `--version` | `craft-anything-cli 0.6.1` |
+| `doctor` | `healthy: true`. Chrome found (used for web tools), Java and GDB found, MCP self-test OK (30 tools in default listing). Optional engines (Ghidra, Frida, rizin…) absent; not needed here. No AI backend configured (not needed for inspection) |
+| `commands` | 340 lines; tools grouped by toolset. Relevant: `web-site-open`, `web-site-capture`, `web-page-states-capture`, `web-walkthrough-record/check`, `web-pixels-compare`, `web-snapshots-compare`, `core-evidence-*` |
+| Brief's commands | `doctor`, `commands`, `mcp` exist as documented. Also `setup`, `capabilities`, `triage`, `report`, `chat`, `rebuild`, `ai`, `uninstall` |
+| MCP registration | `claude mcp add craft-anything --scope local` → `craft-anything-cli mcp --clean-room --project tools/craft-anything/evidence/remotion-study.cany`. Local scope = private to you, this project only, not in git. Status ✔ Connected. Its tools appear in **new** Claude Code sessions (not in the session that added it) |
+| Smoke 1: `web-pixels-compare` on our preview stills | identical frames → `identical: true`, perceptual (SSIM of luma) 1.0; scene 1 vs 2 → 36 % pixels differ, layout 0.74, perceptual 0.68. Returns evidence records with SHA-256 of both inputs |
+| Smoke 2: clean-room capture of Remotion Studio (localhost:3123) | via one MCP session: `web_site_open` 6.5 s, `web_site_capture` 1.4 s → screenshot, `capture.json` (207 outline items, a11y tree, visible text, design tokens). README states page HTML/CSS/scripts were not read. `web_page_states_capture` needs an `output_directory` (our call omitted it; to redo) |
+
+Findings from use:
+- **Each CLI command starts and closes its own browser**, so multi-step web work must go through one MCP
+  session (or the app). We drive it with `scripts/craft-anything-session.mjs` (stdio MCP client: `node scripts/craft-anything-session.mjs <cli.exe> <project.cany> <calls.json> <out.json>`).
+- The capture includes Remotion Studio's **design tokens** (colours, fonts, radii). Per the brief we must not
+  copy Remotion's look: for Phase 5 we use only the **behaviour inventory** (which controls, menus, states,
+  shortcuts exist), and our own design system for the look.
+- `web_pixels_compare` works on PNG pairs only (no video, timing or audio). It is a good second opinion and
+  evidence log for still frames; the Comparison Lab (frame sequences, SSIM/PSNR per frame, ffprobe, audio) is
+  still ours to build.
+
+## Verdict
+
+| Use | Decision |
+|---|---|
+| Remotion Studio behaviour inventory (Phase 5), clean room | **Use** (`web_site_open` → `web_page_states_capture` → `web_walkthrough_record`) |
+| Still-frame comparison with evidence records | **Use** as second opinion next to our own SSIM/PSNR |
+| Rebuilding Remotion with `rebuild` | **Don't**: targets websites/apps/games, not a library |
+| Deep mode on Remotion code | **Don't** (licence + clean room) |
+| REA (already connected globally) | Overlaps; not used for this project to avoid two evidence stores |
+
+Rollback: `claude mcp remove craft-anything -s local` and delete `tools/craft-anything/`.
+
+---
+
+The sections below are the desk evaluation written before installation.
 
 ## Facts (checked 2026-12-07 with `gh api`)
 
@@ -16,7 +58,7 @@ repository and its docs, and is marked as such.
 | Nightlies | daily `0.6.1-nightly.*` prereleases (latest 2026-12-05) | Releases API |
 | Windows x64 assets (v0.6.1) | `craft-anything-0.6.1-windows-x64-portable.zip` 69,934,191 B, sha256 `bd370fbaa2b44dbc13581db5ffd2bf66924ed40e433c7902212aa17ca781de54`; `craft-anything-0.6.1-windows-x64.msi` 58,265,600 B, sha256 `e0d4daf96d657f98efda7348b20d399b183f2411cde00aea0116a685e6af2cdd`; `SHA256SUMS.txt` + `.asc` signature | Releases API |
 | Signing | README says Windows installers and executables are code-signed (to verify with `Get-AuthenticodeSignature` after download) | README |
-| Installed here? | **No.** `craft-anything-cli` is not on PATH, no install under `%LOCALAPPDATA%\Programs`, no MCP entry in `claude mcp list` | checked |
+| Installed here? (before install) | **No.** `craft-anything-cli` is not on PATH, no install under `%LOCALAPPDATA%\Programs`, no MCP entry in `claude mcp list` | checked |
 | Related tool already installed | **REA** (`rea-agents`, run through npx) is connected as an MCP server in Claude Code with 300+ reverse-engineering tools (web capture, screenshot comparison, JS analysis, reconstruction ledgers) | `claude mcp list` |
 
 ## What it offers (from its docs)
@@ -49,7 +91,7 @@ repository and its docs, and is marked as such.
 Overlap: REA (already connected) covers screenshot capture/comparison and evidence bundles too.
 The hands-on step decides which of the two we actually keep; we don't need both.
 
-## Install plan (waiting for the user's approval)
+## Install plan (approved and carried out 2026-12-07, results above)
 
 1. Download `craft-anything-0.6.1-windows-x64-portable.zip` (69.9 MB) and `SHA256SUMS.txt` from the
    v0.6.1 GitHub release into an empty folder `tools/craft-anything/` (not in git).

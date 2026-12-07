@@ -6,7 +6,7 @@ done without the test evidence named in its exit criteria.
 | # | Milestone | Exit criteria | Status |
 |---|---|---|---|
 | M0 | Audit, checkpoint, baseline | Tag `baseline-pre-engine-2026-12-07`; `EXISTING_APPLICATION_AUDIT.md`; baseline build timed | **Done 2026-12-07** |
-| M1 | Craft Anything hands-on | Verified download, `doctor`/`commands` output, project-scoped MCP, 2 smoke tests, keep/drop verdict | Waiting for install approval |
+| M1 | Craft Anything hands-on | Verified download, `doctor`/`commands` output, project-scoped MCP, 2 smoke tests, keep/drop verdict | **Done 2026-12-07** (kept as dev tool) |
 | M2 | Remotion study (A–G) + experiment harness | `research/remotion/` fixtures; a "Remotion reference renderer" script that renders fixtures and stores frames + ffprobe + timings; every P0 row "Analyzed" with a spec | Next |
 | M3 | Parity matrix complete for the agreed scope | All in-scope rows have specs and acceptance tests | — |
 | M4 | Architecture by experiment | `ENGINE_ARCHITECTURE.md`, `TECHNICAL_DECISIONS.md` backed by spikes: capture method (CDP screenshot vs. canvas readback vs. WebCodecs), browser driver (Playwright vs. puppeteer-core vs. raw CDP), bundler (esbuild/Vite/Rspack), encoder (x264 vs. h264_qsv), concurrency model | — |

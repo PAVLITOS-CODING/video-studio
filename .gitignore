@@ -45,3 +45,6 @@ dist/
 
 # local secrets (API keys): never commit
 .env.local
+
+# Craft Anything (dev tool, downloaded release)
+tools/craft-anything/
