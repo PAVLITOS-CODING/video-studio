@@ -390,7 +390,7 @@ function renderControls(kind) {
       <label>Project<select id="project"><option value="">No project</option>${B.projects.map((x) => `<option value="${x.id}" ${x.id === s.projectId ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
     </div></div>
 
-    <label class="g-check g-test"><input type="checkbox" id="test" ${s.test ? "checked" : ""} ${m && providerReady(m.provider) ? "" : "disabled"}> Test run with the mock provider (free, <b>not AI</b>: a placeholder clip)</label>
+    <label class="g-check g-test"><input type="checkbox" id="test" ${s.test ? "checked" : ""} ${m && providerReady(m.provider) ? "" : "disabled"}> <span>Free test run: makes a placeholder clip (<b>not AI</b>) to try the steps without spending anything</span></label>
     <button class="btn big g-go" id="go" ${m ? "" : "disabled"}>${ico("coins")} See the price</button>`;
 
   const rerender = () => renderControls(kind);
