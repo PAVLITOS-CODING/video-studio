@@ -13,5 +13,6 @@ Each keeps its own licence. None of it is modified by this project.
 | three.js | Draws the 3D logo flight (`logos3d` scene) | MIT |
 | @fal-ai/client | Uploads pictures to fal.ai for the AI studio (`studio/node_modules`) | MIT |
 | @anthropic-ai/sdk | Calls the Claude API for the AI Director | Apache-2.0 |
-| fal.ai and its hosted models (Seedance, Kling, Veo, MiniMax, Wan, LTX, Seedream, FLUX) | Paid AI generation through your own fal.ai account | fal.ai Terms of Service and each model vendor's terms. Read `docs/LEGAL-COMPLIANCE.md` before any resale |
+| flow-mcp (https://github.com/GTAI-1/flow-mcp) and Google Flow | Optional: makes AI clips and images with your own Google Flow subscription (credits). Installed separately in `~/flow-mcp`, run as its own program; not bundled | flow-mcp's own licence; Google's terms for Flow. Personal use only, see `docs/LEGAL-COMPLIANCE.md` (B9) |
+| fal.ai and its hosted models (Seedance, Kling, Veo, Wan, LTX, Seedream, FLUX) | Paid AI generation through your own fal.ai account | fal.ai Terms of Service and each model vendor's terms. Read `docs/LEGAL-COMPLIANCE.md` before any resale |
 | Plus Jakarta Sans | The interface font (bundled in `studio/ui/public/fonts`, licence text next to it). Source: https://github.com/tokotype/PlusJakartaSans | SIL Open Font License 1.1 |

@@ -26,13 +26,14 @@ export function loadCatalog() {
   const models = curated.map((m) => {
     const s = snap.endpoints[m.endpoint];
     const l = live.endpoints[m.endpoint];
-    const schema = l?.input ?? s?.input ?? null;
+    // models with a built-in schema (Google Flow via flow-mcp) are not on fal and are not synced
+    const schema = m.schema ?? l?.input ?? s?.input ?? null;
     const priceStale = Boolean(s?.pricingHash && l?.pricingHash && s.pricingHash !== l.pricingHash);
     const gone = l?.status === "missing" || l?.status === "deprecated";
     return {
       ...m,
       profile: schema ? profileFromSchema(schema, m) : null,
-      schemaFrom: l?.input ? `live ${l.fetchedAt}` : s?.input ? `snapshot ${s.fetchedAt}` : null,
+      schemaFrom: m.schema ? "built in (flow-mcp)" : l?.input ? `live ${l.fetchedAt}` : s?.input ? `snapshot ${s.fetchedAt}` : null,
       priceStale,
       available: Boolean(schema) && !gone,
       problem: !schema ? "Input schema not downloaded yet (run: node studio/cli.mjs gen sync)." : gone ? `fal reports this model as ${l.status}.` : priceStale ? "fal changed this model's price text since it was last checked. Re-check before paying." : null,

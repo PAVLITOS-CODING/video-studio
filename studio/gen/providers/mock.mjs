@@ -71,7 +71,7 @@ export const mock = {
     const prompt = String(input.prompt ?? "");
     if (prompt.includes("[mock-lost]")) throw new ProviderError("Connection lost while sending (simulated).", { accepted: null });
     const id = newId("mock");
-    const firstUrl = input.start_image_url ?? input.image_url ?? input.first_frame_url ?? input.image_urls?.[0] ?? null;
+    const firstUrl = input.start_image_url ?? input.image_url ?? input.first_frame_url ?? input.first_frame ?? input.image_urls?.[0] ?? input.reference_images?.[0] ?? null;
     const localImage = firstUrl?.startsWith("mock-upload://") ? firstUrl.slice("mock-upload://".length) : null;
     const s = load();
     s[id] = { id, endpoint, input, kind, seconds, aspect, localImage, at: Date.now(), slow: prompt.includes("[mock-slow]"), fail: prompt.includes("[mock-fail]"), cancelled: false };

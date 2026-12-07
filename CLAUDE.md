@@ -13,7 +13,7 @@ Cut-outs use the free ONNX models ISNet (objects) and Real-ESRGAN (upscales phot
 Most people use the web UI instead: `Start Studio.bat` (or `node studio/ui/server.mjs --open`), which does the same steps.
 
 ## AI Studio (paid cinematic clips)
-Engine in `studio/gen/` (map: `docs/AI-STUDIO.md`), pages in `studio/ui/public/gen.js`. Rules: no paid generation without an approved quote; never resend a submit whose answer was lost; never show mock output as real; keys only via `studio/gen/core/secrets.mjs` (never in the browser, repo or installer); the AI Director uses the Claude API key, never `claude -p`. Check with `node --test "studio/gen/test/*.test.mjs"`. Legal blockers: `docs/LEGAL-COMPLIANCE.md`.
+Engine in `studio/gen/` (map: `docs/AI-STUDIO.md`), pages in `studio/ui/public/gen.js`. Providers: Google Flow via the local flow-mcp (`providers/flow.mjs`, credits of the user's own subscription, personal use only), fal.ai (money), mock. Rules: no paid generation (money or Flow credits) without an approved quote; never resend a submit whose answer was lost; never show mock output as real; keys only via `studio/gen/core/secrets.mjs` (never in the browser, repo or installer); the AI Director uses the Claude API key, never `claude -p`. Check with `node --test "studio/gen/test/*.test.mjs"`. Legal blockers: `docs/LEGAL-COMPLIANCE.md`.
 
 ## If asked to improve the studio
 - Look/animation: `video-projects/remotion-studio/src/studio/` (`blocks.tsx` one component per scene type, `theme.ts`, `StudioVideo.tsx`). New scene type = add it in `studio/lib/validate.mjs`, `src/studio/types.ts`, `src/studio/blocks.tsx`, and document it in `studio/AUTHORING.md`.

@@ -6,6 +6,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const money = (n, d = 2) => (n === null || n === undefined || Number.isNaN(n) ? "–" : `$${Number(n).toFixed(n > 0 && n < 0.1 ? 3 : d)}`);
+/** An amount in its own unit: dollars, or Google Flow credits. */
+const amount = (n, cur = "USD", d = 2) => (cur === "credits" ? (n === null || n === undefined ? "–" : `${Math.round(n * 10) / 10} credit${n === 1 ? "" : "s"}`) : money(n, d));
 const ago = (t) => {
   const s = (Date.now() - t) / 1000;
   return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString();
@@ -93,6 +95,8 @@ async function boot(force = false) {
 const models = () => B.catalog;
 const modelById = (id) => B.catalog.find((m) => m.id === id);
 const falReady = () => B.providers.find((p) => p.id === "fal")?.ok;
+const providerReady = (id) => Boolean(B.providers.find((p) => p.id === id)?.ok) && B.settings.providers[id]?.enabled !== false;
+const anyRealReady = () => providerReady("flow") || providerReady("fal");
 const claudeReady = () => B.secrets.anthropic?.set;
 const go = (section, arg) => ctx.onNav(section, arg);
 
@@ -115,6 +119,7 @@ const QUALITY = [
 
 function priceHint(m) {
   const p = m.pricing ?? {};
+  if (p.type === "credits") return p.flat !== undefined ? (p.flat ? `${p.flat} credits` : "0 credits") : `from ${Math.min(...Object.values(p.perSecond).map((t) => t[0]))} credit/s`;
   const vals = Object.values(p.rates ?? {}).filter((x) => typeof x === "number");
   if (!vals.length) return "";
   const min = Math.min(...vals);
@@ -127,7 +132,7 @@ function statusChip(j) {
   return `<span class="g-status ${cls}">${esc(g)}</span>`;
 }
 const mockBadge = (j) => (j.mock ? `<span class="g-mock" title="Made by the free test provider. Not AI-generated.">MOCK · not AI</span>` : "");
-const costLine = (j) => (j.mock ? "$0 (test)" : j.cost?.confirmed !== null && j.cost?.confirmed !== undefined ? `${money(j.cost.confirmed)} confirmed` : `${money(j.cost?.estimated)} estimated`);
+const costLine = (j) => (j.mock ? "free test" : j.cost?.confirmed !== null && j.cost?.confirmed !== undefined ? `${amount(j.cost.confirmed, j.cost.currency)} confirmed` : `${amount(j.cost?.estimated, j.cost?.currency)} estimated`);
 const fileUrl = (j, name) => `/gen-files/${j.id}/${encodeURIComponent(name)}`;
 function media(j, cls = "") {
   const o = j.outputs?.[0];
@@ -143,8 +148,8 @@ function card(j) {
 const wireCards = (root = $app) => $$(".g-card[data-job]", root).forEach((el) => (el.onclick = () => go("creation", el.dataset.job)));
 
 function keyBanner(kind = "fal") {
-  if (kind === "fal" && !falReady())
-    return `<div class="banner g-banner">${ico("key")} <div><b>Test mode.</b> No fal.ai key yet, so generations use the free <b>mock provider</b>: placeholder clips stamped “MOCK – NOT AI GENERATED”. Add your key in <a data-nav="settings">Settings → Integrations</a> to make real AI clips (each one is priced and needs your OK).</div></div>`;
+  if (kind === "fal" && !anyRealReady())
+    return `<div class="banner g-banner">${ico("key")} <div><b>Test mode.</b> No AI provider is connected yet, so generations use the free <b>mock provider</b>: placeholder clips stamped “MOCK – NOT AI GENERATED”. Connect Google Flow or add a fal.ai key in <a data-nav="settings">Settings → Integrations</a> (each real run is priced and needs your OK).</div></div>`;
   if (kind === "claude" && !claudeReady())
     return `<div class="banner g-banner">${ico("key")} <div><b>The AI Director needs a Claude API key</b> (console.anthropic.com, pay per use; your Claude Max subscription and Claude Code login cannot be used by an app). Add it in <a data-nav="settings">Settings → Integrations</a>.</div></div>`;
   return "";
@@ -219,6 +224,7 @@ async function pageHome() {
       <div class="card"><h3>This month</h3>
         <div class="g-stat"><b>${money(used)}</b><span>AI generation (${s.generations ?? 0} runs) · confirmed ${money(s.confirmed)}</span></div>
         ${meter(used, monthly, "Monthly generation budget")}
+        <div class="g-stat small"><b>${amount(B.credits.used, "credits")}</b><span>Google Flow (your subscription) · limit ${B.settings.credits.monthly} credits a month</span></div>
         <div class="g-stat small"><b>${money(B.claude.cost)}</b><span>AI Director (Claude API) · budget ${money(B.settings.claude.monthlyBudget)}</span></div>
         <a class="more" data-nav="usage">Usage & costs →</a></div>
       <div class="card"><h3>Recent creations</h3>${jobs.length ? `<div class="g-grid small">${jobs.slice(0, 6).map(card).join("")}</div>` : `<p class="hint">Nothing yet. Your clips will appear here.</p>`}</div>
@@ -226,14 +232,14 @@ async function pageHome() {
   wireCards();
 }
 
-function meter(value, limit, label) {
+function meter(value, limit, label, cur = "USD") {
   if (!limit) return `<p class="hint">${esc(label)}: no limit set.</p>`;
   const pct = Math.min(100, (value / limit) * 100);
   const warnAt = B.settings.budgets.warnAtPercent ?? 80;
   const state = pct >= 100 ? "bad" : pct >= warnAt ? "warn" : "ok";
   const word = state === "bad" ? `${ico("warn", 14)} Limit reached` : state === "warn" ? `${ico("warn", 14)} Close to the limit` : "";
-  return `<div class="g-meter ${state}" role="meter" aria-valuemin="0" aria-valuemax="${limit}" aria-valuenow="${value.toFixed(2)}" aria-label="${esc(label)}">
-    <div class="g-meter-top"><span>${esc(label)}</span><span>${money(value)} of ${money(limit)} ${word ? `<em>${word}</em>` : ""}</span></div>
+  return `<div class="g-meter ${state}" role="meter" aria-valuemin="0" aria-valuemax="${limit}" aria-valuenow="${Number(value).toFixed(2)}" aria-label="${esc(label)}">
+    <div class="g-meter-top"><span>${esc(label)}</span><span>${amount(value, cur)} of ${amount(limit, cur)} ${word ? `<em>${word}</em>` : ""}</span></div>
     <div class="g-meter-bar"><i style="width:${pct}%"></i></div></div>`;
 }
 
@@ -241,7 +247,7 @@ function meter(value, limit, label) {
 const R = { video: null, image: null }; // request state per kind, kept while the app is open
 
 function defaults(kind) {
-  return { kind, mode: kind === "video" ? "image-to-video" : "text-to-image", modelId: "auto", quality: B.settings.qualityMode ?? "balanced", prompt: "", negativePrompt: "", startImage: null, endImage: null, referenceImages: [], duration: null, resolution: null, aspectRatio: null, audio: false, seed: "", hdr: false, draft: false, camera: "", effects: [], look: "", productGuard: true, count: 1, projectId: "", test: !falReady() };
+  return { kind, mode: kind === "video" ? "image-to-video" : "text-to-image", modelId: "auto", quality: B.settings.qualityMode ?? "balanced", prompt: "", negativePrompt: "", startImage: null, endImage: null, referenceImages: [], duration: null, resolution: null, aspectRatio: null, audio: false, seed: "", hdr: false, draft: false, camera: "", effects: [], look: "", productGuard: true, count: 1, projectId: "", test: !anyRealReady() };
 }
 export function prefill(kind, shot) {
   // used by the Director ("Use this shot") and by "Edit and run again"
@@ -253,10 +259,14 @@ const modesOf = (kind) => (kind === "video" ? VIDEO_MODES : IMAGE_MODES).filter(
 const candidates = (s) => models().filter((m) => m.mode === s.mode && m.kind === s.kind);
 
 function autoModel(s) {
-  const list = candidates(s).filter((m) => m.available);
+  let list = candidates(s).filter((m) => m.available && B.settings.providers[m.provider]?.enabled !== false);
   if (!list.length) return null;
+  // the person's own subscription first (credits they already pay for), then paid-per-use providers that are connected
+  const own = list.filter((m) => m.provider === "flow" && providerReady("flow"));
+  const connected = list.filter((m) => providerReady(m.provider));
+  list = own.length ? own : connected.length ? connected : list;
   const tier = TIER_OF_MODE[s.quality];
-  const minRate = (m) => Math.min(...Object.values(m.pricing?.rates ?? { x: 99 }));
+  const minRate = (m) => (m.pricing?.type === "credits" ? (m.pricing.flat ?? Math.min(...Object.values(m.pricing.perSecond).map((t) => t[0])) * 5) : Math.min(...Object.values(m.pricing?.rates ?? { x: 99 })));
   const inTier = list.filter((m) => m.tier === tier);
   const pool = inTier.length ? inTier : list;
   return [...pool].sort((a, b) => (s.quality === "max" ? minRate(b) - minRate(a) : minRate(a) - minRate(b)))[0];
@@ -302,7 +312,6 @@ function buildSpec(s, m) {
 async function pagePlayground(kind, arg) {
   const s = (R[kind] ??= defaults(kind));
   if (arg && modesOf(kind).some((m) => m.id === arg)) s.mode = arg;
-  if (!falReady()) s.test = true;
   ctx.setCrumb(kind === "video" ? "Create Video" : "Create Image");
   $app.innerHTML = `${keyBanner("fal")}<div class="g-play"><div class="g-controls card" id="ctl"></div><div class="g-stage" id="stage"></div></div>`;
   renderControls(kind);
@@ -318,6 +327,7 @@ function renderControls(kind) {
   const why = (ok, what) => (ok ? "" : `disabled title="${esc(m?.name ?? "This model")} does not support ${what}"`);
   const list = candidates(s);
   const lib = B.presets;
+  if (m && !providerReady(m.provider)) s.test = true;
   const camNative = (c) => sup.cameraMotion && c.native?.cameraMotion && p.roles.cameraMotion?.enum?.includes(c.native.cameraMotion);
   const slot = (key, label, multi = false) => {
     const ok = sup[key];
@@ -333,7 +343,7 @@ function renderControls(kind) {
       <div class="g-seg small">${QUALITY.map(([id, l, h]) => `<button class="${s.modelId === "auto" && s.quality === id ? "on" : ""}" data-q="${id}" title="${esc(h)}">${l}</button>`).join("")}</div>
       <select id="model"><option value="auto" ${s.modelId === "auto" ? "selected" : ""}>Automatic (${esc(QUALITY.find((q) => q[0] === s.quality)?.[1])}): ${esc(autoModel(s)?.name ?? "none")}</option>
         ${list.map((x) => `<option value="${x.id}" ${s.modelId === x.id ? "selected" : ""} ${x.available ? "" : "disabled"}>${esc(x.name)} · ${esc(x.tier)} · ${priceHint(x)}${x.available ? "" : " (unavailable)"}</option>`).join("")}</select>
-      ${m ? `<p class="hint g-mhint">${esc((m.strengths ?? []).join(" · "))}${m.notes ? `<br>${esc(m.notes)}` : ""}</p>` : `<p class="banner bad">No model available for this mode.</p>`}
+      ${m ? `<p class="hint g-mhint"><span class="g-badge ${m.provider === "flow" ? "nat" : ""}">${esc(B.providers.find((x) => x.id === m.provider)?.label ?? m.provider)}</span> ${esc((m.strengths ?? []).join(" · "))}${m.notes ? `<br>${esc(m.notes)}` : ""}${providerReady(m.provider) ? "" : `<br><b>Not connected:</b> ${esc(B.providers.find((x) => x.id === m.provider)?.reason ?? "set it up in Settings")}. Only free test runs are possible.`}</p>` : `<p class="banner bad">No model available for this mode.</p>`}
     </div>
 
     <div class="g-sec"><h3>Pictures</h3>
@@ -371,7 +381,7 @@ function renderControls(kind) {
       <label>Project<select id="project"><option value="">No project</option>${B.projects.map((x) => `<option value="${x.id}" ${x.id === s.projectId ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
     </div></div>
 
-    <label class="g-check g-test"><input type="checkbox" id="test" ${s.test ? "checked" : ""} ${falReady() ? "" : "disabled"}> Test run with the mock provider (free, <b>not AI</b>: a placeholder clip)</label>
+    <label class="g-check g-test"><input type="checkbox" id="test" ${s.test ? "checked" : ""} ${m && providerReady(m.provider) ? "" : "disabled"}> Test run with the mock provider (free, <b>not AI</b>: a placeholder clip)</label>
     <button class="btn big g-go" id="go" ${m ? "" : "disabled"}>${ico("coins")} See the price</button>`;
 
   const rerender = () => renderControls(kind);
@@ -447,7 +457,7 @@ function renderControls(kind) {
       const q = await call("/api/gen/quote", buildSpec(s, m));
       if (q.budget.ok && q.budget.autoApprovable && !q.duplicates.length && !q.test) {
         const { jobs } = await call("/api/gen/approve", { quoteId: q.id, auto: true });
-        toast(`Started automatically: ${money(q.estimate.total)} is under your auto-approve limit.`);
+        toast(`Started automatically: ${amount(q.estimate.total, q.estimate.currency)} is under your auto-approve limit.`);
         return renderStage(kind, { jobs });
       }
       renderStage(kind, { quote: q });
@@ -481,6 +491,7 @@ function renderQuote(kind, q) {
   const e = q.estimate;
   const b = q.budget;
   const r = q.request;
+  const cur = e.currency ?? "USD";
   const rows = [
     ["Provider", esc(q.providerLabel)],
     ["Model", `${q.modelName} <span class="muted">${esc(q.endpoint)}</span>`],
@@ -491,9 +502,9 @@ function renderQuote(kind, q) {
     ["How many", String(q.count)],
   ].filter(Boolean);
   $("#stage").innerHTML = `<div class="card g-quote">
-    <div class="g-quote-head"><div><h3>Price check</h3><div class="g-total">${money(e.total)}</div><span class="muted">${q.count > 1 ? `${money(e.perGeneration)} each · ` : ""}${e.exact ? "exact by the price list" : "estimate"} · prices checked ${esc(e.checked ?? "")}</span>
-      ${q.test ? `<p class="hint">A real run would cost about <b>${money(e.realWouldBe)}</b>.</p>` : ""}</div>
-      ${!q.test && b.limits ? `<div class="g-quote-budget">${meter(b.month.total ?? 0, b.limits.monthly, "This month before this run")}<p class="hint">Remaining after this run: <b>${money(Math.max(0, (b.limits.monthly ?? 0) - (b.month.total ?? 0) - e.total))}</b>${b.project ? ` · project “${esc(b.project.name)}”: ${money(b.project.spent)} of ${money(b.project.budget)}` : ""}</p></div>` : ""}</div>
+    <div class="g-quote-head"><div><h3>Price check</h3><div class="g-total">${q.test ? "Free" : amount(e.total, cur)}</div><span class="muted">${q.count > 1 ? `${amount(e.perGeneration, cur)} each · ` : ""}${cur === "credits" ? "Flow credits from your subscription, no money · Flow's own quote is checked again before it spends" : `${e.exact ? "exact by the price list" : "estimate"} · prices checked ${esc(e.checked ?? "")}`}</span>
+      ${q.test ? `<p class="hint">Test run with the mock provider. A real run would cost about <b>${amount(e.realWouldBe, cur)}</b>.</p>` : ""}</div>
+      ${!q.test && b.limits ? `<div class="g-quote-budget">${meter(b.month.total ?? 0, b.limits.monthly, "This month before this run", cur)}<p class="hint">Left within your limit after this run: <b>${amount(Math.max(0, (b.limits.monthly ?? 0) - (b.month.total ?? 0) - e.total), cur)}</b>${b.project ? ` · project “${esc(b.project.name)}”: ${money(b.project.spent)} of ${money(b.project.budget)}` : ""}</p></div>` : ""}</div>
     <table class="g-table">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>
     <details><summary>How the price is calculated</summary><ul class="g-lines">${e.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>${e.notes?.length ? `<p class="hint">${e.notes.map(esc).join("<br>")}</p>` : ""}<p class="hint">Source: <a href="${esc(e.source)}" target="_blank" rel="noopener">${esc(e.source)}</a>. The charge the provider confirms afterwards is shown next to this estimate in Usage & Costs.</p></details>
     ${q.applied.length ? `<h3>Presets</h3><div class="g-chips">${q.applied.map((a) => `<span class="g-chip static">${esc(a.name)} <i class="${a.how === "native" ? "nat" : "pr"}">${a.how === "native" ? "native control" : "in the prompt"}</i></span>`).join("")}</div>` : ""}
@@ -501,8 +512,8 @@ function renderQuote(kind, q) {
     ${b.warnings.map((w) => `<div class="banner">${ico("warn", 16)} ${esc(w)}</div>`).join("")}
     ${b.blocks.map((w) => `<div class="banner bad">${ico("warn", 16)} ${esc(w)}</div>`).join("")}
     ${q.duplicates.length ? `<div class="banner">${ico("warn", 16)} You already made exactly this ${q.duplicates.length > 1 ? `${q.duplicates.length} times` : "once"} (${ago(q.duplicates[0].createdAt)}). Running it again costs again. <label class="g-check"><input type="checkbox" id="dupok"> Yes, I want to pay for it again</label></div>` : ""}
-    <div class="actions"><button class="btn big" id="approve" ${b.ok ? "" : "disabled"}>${ico("check")} ${q.test ? "Run free test" : `Generate for ${money(e.total)}`}</button><button class="btn ghost" id="back">Change settings</button></div>
-    ${!q.test ? `<p class="hint">Approving sends one request to ${esc(q.providerLabel)}. It is never resent automatically. Cancelling later does not guarantee a refund. This price is valid for 15 minutes.</p>` : ""}
+    <div class="actions"><button class="btn big" id="approve" ${b.ok ? "" : "disabled"}>${ico("check")} ${q.test ? "Run free test" : e.total === 0 ? "Generate (0 credits)" : `Generate for ${amount(e.total, cur)}`}</button><button class="btn ghost" id="back">Change settings</button></div>
+    ${!q.test ? `<p class="hint">${q.providerId === "flow" ? "Approving queues one generation in your Google Flow window (flow-mcp). It runs one at a time with pauses of 25–70 s, so it can take a few minutes. It is never resent automatically, and Flow is never asked for more than this many credits." : `Approving sends one request to ${esc(q.providerLabel)}. It is never resent automatically. Cancelling later does not guarantee a refund.`} This price is valid for 15 minutes.</p>` : ""}
   </div>`;
   $("#back").onclick = () => renderStage(kind);
   $("#approve").onclick = guard(async () => {
@@ -546,7 +557,7 @@ function jobPanel(j, compact = false) {
       <h2>${esc(j.title)}</h2>
       ${j.mock && j.status === "completed" ? `<p class="hint">${ico("info", 14)} Placeholder from the free test provider. It is not AI-generated and shows only that the pipeline works.</p>` : ""}
       ${j.error ? `<p class="err">${esc(j.error)}</p>` : note && !live ? `<p class="hint">${esc(note)}</p>` : ""}
-      ${j.status === "needs_check" ? `<div class="banner">${ico("warn", 16)} The request may have reached the provider, but its answer was lost. It was <b>not resent</b> (that could charge twice). Check your <a href="https://fal.ai/dashboard/requests" target="_blank" rel="noopener">fal.ai request history</a>, then tell the studio: <div class="actions"><button class="btn small" data-act="charged">It ran / was charged</button><button class="btn small ghost" data-act="notcharged">It did not run</button></div></div>` : ""}
+      ${j.status === "needs_check" ? `<div class="banner">${ico("warn", 16)} The request may have reached the provider, but its answer was lost. It was <b>not resent</b> (that could charge twice). Check ${j.provider?.id === "flow" || /Flow/.test(j.modelName ?? "") ? "your Flow project in the Chrome window" : `your <a href="https://fal.ai/dashboard/requests" target="_blank" rel="noopener">fal.ai request history</a>`}, then tell the studio: <div class="actions"><button class="btn small" data-act="charged">It ran / was charged</button><button class="btn small ghost" data-act="notcharged">It did not run</button></div></div>` : ""}
       <div class="actions">
         ${live && j.status !== "cancel_requested" ? `<button class="btn ghost small" data-act="cancel" title="Asks the provider to stop. A charge is still possible.">${ico("x", 15)} Cancel</button>` : ""}
         ${j.status === "completed" ? `<a class="btn small" href="${fileUrl(j, j.outputs[0].file)}" download>${ico("down", 15)} Download</a><button class="btn ghost small" data-act="edit">${ico("cut", 15)} Edit</button><button class="btn ghost small" data-act="variation">${ico("shuffle", 15)} Variation</button>` : ""}
@@ -577,10 +588,10 @@ function showQuoteModal(q) {
   const d = document.createElement("div");
   d.className = "g-modal";
   d.innerHTML = `<div class="card"><h2>${q.duplicates.length ? "Run again" : "Variation"}: ${esc(q.modelName)}</h2>
-    <div class="g-total">${money(q.estimate.total)}</div><p class="hint">${q.test ? "Free test (mock, not AI)." : `${esc(q.estimate.lines.join(" · "))}`}</p>
+    <div class="g-total">${q.test ? "Free" : amount(q.estimate.total, q.estimate.currency)}</div><p class="hint">${q.test ? "Free test (mock, not AI)." : `${esc(q.estimate.lines.join(" · "))}`}</p>
     ${q.budget.blocks.map((w) => `<div class="banner bad">${esc(w)}</div>`).join("")}${q.budget.warnings.map((w) => `<div class="banner">${esc(w)}</div>`).join("")}
     ${q.duplicates.length ? `<div class="banner">Same settings as before: it costs again. <label class="g-check"><input type="checkbox" id="mdup"> I want to pay for it again</label></div>` : ""}
-    <div class="actions"><button class="btn" id="mok" ${q.budget.ok ? "" : "disabled"}>${q.test ? "Run free test" : `Generate for ${money(q.estimate.total)}`}</button><button class="btn ghost" id="mno">Cancel</button></div></div>`;
+    <div class="actions"><button class="btn" id="mok" ${q.budget.ok ? "" : "disabled"}>${q.test ? "Run free test" : `Generate for ${amount(q.estimate.total, q.estimate.currency)}`}</button><button class="btn ghost" id="mno">Cancel</button></div></div>`;
   document.body.appendChild(d);
   $("#mno", d).onclick = () => d.remove();
   $("#mok", d).onclick = guard(async () => {
@@ -654,7 +665,7 @@ async function pageCreation(id) {
         <table class="g-table">${params}<tr><td>model</td><td>${esc(j.modelName)} <span class="muted">${esc(j.provider.endpoint)}</span></td></tr>${j.provider.requestId ? `<tr><td>request id</td><td><code>${esc(j.provider.requestId)}</code></td></tr>` : ""}${j.seed !== null && j.seed !== undefined ? `<tr><td>seed</td><td>${esc(j.seed)}</td></tr>` : ""}</table>
         <div class="actions"><button class="btn ghost small" id="reuse">${ico("redo", 15)} Edit settings and run again</button><button class="btn ghost small" id="regen">Run again exactly</button><button class="btn ghost small" id="fav">${ico("star", 15)} ${j.favorite ? "Unfavorite" : "Favorite"}</button>
         <select id="jproj" class="g-inline"><option value="">No project</option>${B.projects.map((p) => `<option value="${p.id}" ${p.id === j.projectId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div></div>
-      <div class="card"><h3>Cost</h3><table class="g-table"><tr><td>Estimated</td><td>${j.mock ? "$0 (test)" : money(j.cost?.estimated)}</td></tr><tr><td>Confirmed by provider</td><td>${j.mock ? "–" : j.cost?.confirmed !== null && j.cost?.confirmed !== undefined ? money(j.cost.confirmed) : j.status === "completed" ? "waiting for the provider's billing record" : "–"}</td></tr></table>
+      <div class="card"><h3>Cost</h3><table class="g-table"><tr><td>Estimated</td><td>${j.mock ? "free test" : amount(j.cost?.estimated, j.cost?.currency)}</td></tr><tr><td>Confirmed by provider</td><td>${j.mock ? "–" : j.cost?.confirmed !== null && j.cost?.confirmed !== undefined ? amount(j.cost.confirmed, j.cost.currency) : j.status === "completed" ? "waiting for the provider's billing record" : "–"}</td></tr></table>
         ${j.billingNote ? `<p class="hint">${esc(j.billingNote)}</p>` : ""}<ul class="g-lines">${(j.estimateLines ?? []).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
         <h3>History</h3><ul class="g-hist">${(j.history ?? []).map((h) => `<li><b>${esc(h.status)}</b> <span class="muted">${new Date(h.at).toLocaleString()}</span>${h.note ? `<br>${esc(h.note)}` : ""}</li>`).join("")}</ul>
         ${!live ? `<button class="btn ghost small danger" id="del">${ico("trash", 15)} Delete from this PC</button>` : ""}</div>
@@ -925,30 +936,36 @@ async function pageUsage() {
   ctx.setCrumb("Usage & Costs");
   const u = await call("/api/gen/usage");
   const g = u.generation;
-  $app.innerHTML = `<div class="pagehead"><div><h1>Usage & costs</h1><p class="lead">Estimated amounts are our calculation before a run. Confirmed amounts come from the provider's billing records. Claude (AI Director) is counted separately.</p></div><button class="btn ghost" id="bal">${ico("coins")} Check fal.ai balance</button></div>
+  $app.innerHTML = `<div class="pagehead"><div><h1>Usage & costs</h1><p class="lead">Estimated amounts are our calculation before a run. Confirmed amounts come from the provider's billing records. Claude (AI Director) is counted separately.</p></div><div class="actions"><button class="btn ghost" id="fbal">${ico("coins")} Check Flow credits</button><button class="btn ghost" id="bal">${ico("coins")} Check fal.ai balance</button></div></div>
     <div id="balout"></div>
     <div class="g-tiles">
       <div class="card g-tile"><h3>Generation · ${esc(u.month)}</h3><b>${money(g.total)}</b><span>${g.generations} runs · ${money(g.confirmed)} confirmed · ${money(g.estimatedOnly)} estimate only</span></div>
+      <div class="card g-tile"><h3>Google Flow · ${esc(u.month)}</h3><b>${amount(u.credits.used, "credits")}</b><span>${u.credits.generations} runs · ${amount(u.credits.confirmed, "credits")} confirmed · your subscription, no money</span></div>
       <div class="card g-tile"><h3>AI Director · ${esc(u.month)}</h3><b>${money(u.claude.cost, 3)}</b><span>${u.claude.calls} Claude API calls</span></div>
       <div class="card g-tile"><h3>Running now</h3><b>${money(u.recent.filter((r) => ["pending", "submitting", "queued", "processing", "downloading", "cancel_requested"].includes(r.status)).reduce((a, r) => a + r.charge, 0))}</b><span>estimated cost of generations in progress</span></div>
     </div>
-    <div class="card">${meter(g.total, u.budgets.monthly, "Monthly generation budget")}${meter(u.claude.cost, u.claudeBudget, "Monthly AI Director budget")}<p class="hint">Per-generation limit ${money(u.budgets.perGeneration)} · auto-approve under ${u.budgets.autoApproveUnder ? money(u.budgets.autoApproveUnder) : "off"} · <a data-nav="settings">change</a></p></div>
+    <div class="card">${meter(g.total, u.budgets.monthly, "Monthly generation budget")}${meter(u.credits.used, u.creditLimits.monthly, "Monthly Flow credit limit", "credits")}${meter(u.claude.cost, u.claudeBudget, "Monthly AI Director budget")}<p class="hint">Per-generation limit ${money(u.budgets.perGeneration)} · auto-approve under ${u.budgets.autoApproveUnder ? money(u.budgets.autoApproveUnder) : "off"} · <a data-nav="settings">change</a></p></div>
     <div class="g-two">
-      <div class="card"><h3>By model (all time)</h3><table class="g-table"><tr><th>Model</th><th>Runs</th><th>Confirmed</th><th>Estimate only</th></tr>${u.byModel.map((r) => `<tr><td>${esc(r.model)}</td><td>${r.generations}</td><td>${money(r.confirmed)}</td><td>${money(r.estimated)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">No paid runs yet.</td></tr>`}</table></div>
-      <div class="card"><h3>By month</h3><table class="g-table"><tr><th>Month</th><th>Generation</th><th>Confirmed</th><th>AI Director</th></tr>${u.history.map((h) => `<tr><td>${esc(h.month)}</td><td>${money(h.total)}</td><td>${money(h.confirmed)}</td><td>${money(h.claude, 3)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">–</td></tr>`}</table></div>
+      <div class="card"><h3>By model (all time)</h3><table class="g-table"><tr><th>Model</th><th>Runs</th><th>Confirmed</th><th>Estimate only</th><th>Flow credits</th></tr>${u.byModel.map((r) => `<tr><td>${esc(r.model)}</td><td>${r.generations}</td><td>${money(r.confirmed)}</td><td>${money(r.estimated)}</td><td>${r.credits ? amount(r.credits, "credits") : "–"}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No paid runs yet.</td></tr>`}</table></div>
+      <div class="card"><h3>By month</h3><table class="g-table"><tr><th>Month</th><th>Generation</th><th>Confirmed</th><th>Flow credits</th><th>AI Director</th></tr>${u.history.map((h) => `<tr><td>${esc(h.month)}</td><td>${money(h.total)}</td><td>${money(h.confirmed)}</td><td>${h.credits ? amount(h.credits, "credits") : "–"}</td><td>${money(h.claude, 3)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">–</td></tr>`}</table></div>
     </div>
-    <div class="card"><h3>Recent generations</h3><table class="g-table"><tr><th>When</th><th>What</th><th>Model</th><th>Status</th><th>Estimated</th><th>Confirmed</th></tr>${u.recent.map((r) => `<tr><td>${ago(r.at)}</td><td><a data-nav="creation" data-arg="${r.id}">${esc(r.title)}</a> ${r.mock ? `<span class="g-mock">MOCK</span>` : ""}</td><td>${esc(r.model)}</td><td>${esc(r.status)}</td><td>${r.mock ? "$0" : money(r.estimated)}</td><td>${r.mock ? "–" : r.confirmed === null ? `<span class="muted" title="${esc(r.billingNote ?? "Waiting for the provider's billing record")}">pending</span>` : money(r.confirmed)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nothing yet.</td></tr>`}</table></div>
+    <div class="card"><h3>Recent generations</h3><table class="g-table"><tr><th>When</th><th>What</th><th>Model</th><th>Status</th><th>Estimated</th><th>Confirmed</th></tr>${u.recent.map((r) => `<tr><td>${ago(r.at)}</td><td><a data-nav="creation" data-arg="${r.id}">${esc(r.title)}</a> ${r.mock ? `<span class="g-mock">MOCK</span>` : ""}</td><td>${esc(r.model)}</td><td>${esc(r.status)}</td><td>${r.mock ? "free test" : amount(r.estimated, r.currency)}</td><td>${r.mock ? "–" : r.confirmed === null ? `<span class="muted" title="${esc(r.billingNote ?? "Waiting for the provider's billing record")}">pending</span>` : amount(r.confirmed, r.currency)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nothing yet.</td></tr>`}</table></div>
     <div class="g-two">
       <div class="card"><h3>AI Director by task (this month)</h3><table class="g-table"><tr><th>Task</th><th>Calls</th><th>Tokens in/out</th><th>Cost</th></tr>${u.claudeByPurpose.map((r) => `<tr><td>${esc(r.purpose)}</td><td>${r.calls}</td><td>${r.inputTokens}/${r.outputTokens}</td><td>${money(r.cost, 4)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">No Claude calls yet.</td></tr>`}</table></div>
       <div class="card"><h3>Compare model prices</h3><div class="g-form"><label>Kind<select id="cmode">${[...VIDEO_MODES, ...IMAGE_MODES].map((m) => `<option value="${m.id}">${m.label}</option>`).join("")}</select></label><label>Seconds<input type="text" id="csec" value="5"></label><label>Resolution<input type="text" id="cres" placeholder="e.g. 1080p (blank = default)"></label><label class="g-check"><input type="checkbox" id="caud"> with sound</label></div><button class="btn ghost small" id="cmp">Compare</button><div id="cmpout"></div></div>
     </div>`;
   $("#bal").onclick = guard(async () => {
-    const b = await call("/api/gen/balance");
+    const b = await call("/api/gen/balance?provider=fal");
     $("#balout").innerHTML = `<div class="banner">${b.available === false ? esc(b.reason) : `fal.ai balance: <b>${money(b.amount)}</b> ${esc(b.currency ?? "")}`}</div>`;
+  });
+  $("#fbal").onclick = guard(async () => {
+    $("#balout").innerHTML = `<p class="hint">Asking flow-mcp (this can take up to a minute)…</p>`;
+    const b = await call("/api/gen/balance?provider=flow");
+    $("#balout").innerHTML = `<div class="banner">${b.available === false ? esc(b.reason) : `Google Flow: <b>${amount(b.amount, "credits")}</b> left${b.plan ? ` · plan ${esc(b.plan)}` : ""}`}</div>`;
   });
   $("#cmp").onclick = guard(async () => {
     const { rows } = await call("/api/gen/compare", { mode: $("#cmode").value, duration: Number($("#csec").value) || 5, resolution: $("#cres").value.trim() || undefined, audio: $("#caud").checked });
-    $("#cmpout").innerHTML = `<table class="g-table"><tr><th>Model</th><th>Tier</th><th>Price</th></tr>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.tier ?? "")}</td><td>${r.error ? `<span class="muted">${esc(r.error)}</span>` : money(r.cost)}${r.resolution ? ` <span class="muted">${esc(r.resolution)}${r.duration ? `, ${r.duration}s` : ""}</span>` : ""}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">No models for this kind.</td></tr>`}</table>`;
+    $("#cmpout").innerHTML = `<table class="g-table"><tr><th>Model</th><th>Tier</th><th>Price</th></tr>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.tier ?? "")}</td><td>${r.error ? `<span class="muted">${esc(r.error)}</span>` : amount(r.cost, r.currency)}${r.resolution ? ` <span class="muted">${esc(r.resolution)}${r.duration ? `, ${r.duration}s` : ""}</span>` : ""}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">No models for this kind.</td></tr>`}</table>`;
   });
 }
 
@@ -960,14 +977,21 @@ async function pageSettings() {
     <div class="g-keyrow"><input type="password" id="k-${name}" placeholder="${info.set ? "Replace key…" : "Paste key…"}" autocomplete="off"><button class="btn small" data-save="${name}">Save</button>${info.set ? `<button class="btn ghost small" data-test="${name}">Test</button>${info.from !== "env" ? `<button class="btn ghost small" data-del="${name}">Remove</button>` : ""}` : ""}</div></div>`;
   $app.innerHTML = `<div class="pagehead"><div><h1>Settings & integrations</h1><p class="lead">Keys stay on this PC, encrypted with your Windows account (DPAPI). The browser never receives them.</p></div></div>
     <div class="card"><h3>Integrations</h3>
+      ${(() => { const f = B.providers.find((p) => p.id === "flow") ?? {}; return `<div class="g-key"><div><b>Google Flow (your subscription)</b> ${f.ok ? `<span class="g-status ok">flow-mcp found</span>` : `<span class="g-status muted">not set up</span>`}<p class="hint">Uses the credits of your own Google Flow plan through <b>flow-mcp</b> (installed in your user folder), which drives Flow in its own Chrome window. No key is stored here. ${f.ok ? "" : esc(f.reason ?? "")} Personal use only: automating Flow may be against Google's terms, and a personal subscription cannot power a product for other people (see Commercial use below).</p></div>
+      <div class="g-keyrow"><button class="btn ghost small" id="flowchk">Check Flow</button></div></div>`; })()}
       ${keyRow("fal", B.secrets.fal, `Generation provider. Create a key at <a href="https://fal.ai/dashboard/keys" target="_blank" rel="noopener">fal.ai/dashboard/keys</a>. For confirmed charges in Usage, the key needs billing read access (the "Admin" / full scope); otherwise the studio shows estimates only.`)}
       ${keyRow("anthropic", B.secrets.anthropic, `AI Director (Claude API, pay per use). Create a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. A Claude Max subscription or Claude Code login cannot be used by an app.`)}
       <div id="keyout"></div></div>
-    <div class="card"><h3>Budgets and approval</h3><div class="g-form">
+    <div class="card"><h3>Budgets and approval</h3><h3 class="g-sub">Money (fal.ai)</h3><div class="g-form">
       <label>Max per generation ($)<input type="text" id="b-per" value="${s.budgets.perGeneration}"></label>
       <label>Monthly generation budget ($)<input type="text" id="b-mon" value="${s.budgets.monthly}"></label>
       <label>Warn at (% of budget)<input type="text" id="b-warn" value="${s.budgets.warnAtPercent}"></label>
       <label>Auto-approve under ($, 0 = always ask)<input type="text" id="b-auto" value="${s.budgets.autoApproveUnder}"></label>
+    </div><h3 class="g-sub">Google Flow credits</h3><div class="g-form">
+      <label>Max credits per generation<input type="text" id="cr-per" value="${s.credits.perGeneration}"></label>
+      <label>Monthly credit limit<input type="text" id="cr-mon" value="${s.credits.monthly}"></label>
+      <label>Auto-approve under (credits, 0 = always ask)<input type="text" id="cr-auto" value="${s.credits.autoApproveUnder}"></label>
+    </div><h3 class="g-sub">Defaults</h3><div class="g-form">
       <label>Default quality<select id="q">${QUALITY.map(([id, l]) => `<option value="${id}" ${s.qualityMode === id ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label>AI Director monthly budget ($)<input type="text" id="c-bud" value="${s.claude.monthlyBudget}"></label>
       <label>AI Director model<select id="c-model">${B.directorModels.map((m) => `<option ${m === s.claude.model ? "selected" : ""}>${m}</option>`).join("")}</select></label>
@@ -977,6 +1001,7 @@ async function pageSettings() {
     <label class="g-check"><input type="checkbox" id="r-keep" ${s.retention.keepProviderPayloads ? "checked" : ""}> Let fal.ai keep request payloads in its history (default 90 days; helps recover results after a crash). Untick for privacy.</label>
     <label>Uploaded files expire on fal's CDN after (days)<input type="text" id="r-cdn" value="${s.retention.cdnDays}" class="g-narrow"></label>
     <h3>Providers</h3>
+    <label class="g-check"><input type="checkbox" id="p-flow" ${s.providers.flow?.enabled !== false ? "checked" : ""}> Google Flow enabled (preferred when connected)</label>
     <label class="g-check"><input type="checkbox" id="p-fal" ${s.providers.fal.enabled ? "checked" : ""}> fal.ai enabled</label>
     <div class="actions"><button class="btn" id="saveset">Save settings</button></div></div>
     <div class="card"><h3>Projects</h3><p class="hint">Group creations and give each project its own budget.</p>
@@ -985,7 +1010,7 @@ async function pageSettings() {
     <div class="card"><h3>Model catalog and prices</h3><p class="hint">Prices come from fal.ai's official model pages (checked ${esc(B.catalog[0]?.pricing?.checked ?? "")}). “Check for changes” reads the live schemas and prices (free). A model whose price text changed is blocked until you accept the new price.</p>
       <table class="g-table"><tr><th>Model</th><th>Endpoint</th><th>Status</th><th></th></tr>${B.catalog.map((m) => `<tr><td>${esc(m.name)}</td><td><code>${esc(m.endpoint)}</code></td><td>${m.available ? `<span class="g-status ok">available</span>` : `<span class="g-status warn" title="${esc(m.problem ?? "")}">${m.priceStale ? "price changed" : "unavailable"}</span>`}</td><td>${m.priceStale ? `<button class="btn ghost small" data-accept="${m.id}">Accept new price</button>` : `<a href="${esc(m.pricing?.source ?? "#")}" target="_blank" rel="noopener">price page</a>`}</td></tr>`).join("")}</table>
       <div class="actions"><button class="btn ghost" id="sync">${ico("redo", 16)} Check for changes</button><span id="syncout" class="hint"></span></div></div>
-    <div class="card"><h3>Commercial use</h3><p class="hint">Before selling clips made here or offering this studio to other people, read <code>docs/LEGAL-COMPLIANCE.md</code>: some points of the provider and model terms are open (launch blockers). Each user of a commercial version needs their own fal.ai and Claude keys unless a reseller agreement exists.</p></div>`;
+    <div class="card"><h3>Commercial use</h3><p class="hint">Before selling clips made here or offering this studio to other people, read <code>docs/LEGAL-COMPLIANCE.md</code>: some points of the provider and model terms are open (launch blockers). Each user of a commercial version needs their own fal.ai and Claude keys unless a reseller agreement exists. Google Flow through flow-mcp is for your own personal use only.</p></div>`;
   const out = $("#keyout");
   $$("[data-save]").forEach((b) => (b.onclick = guard(async () => {
     const v = $(`#k-${b.dataset.save}`).value.trim();
@@ -1001,6 +1026,11 @@ async function pageSettings() {
     await boot(true);
     pageSettings();
   })));
+  $("#flowchk").onclick = guard(async () => {
+    out.innerHTML = `<p class="hint">Asking flow-mcp (it starts if needed; up to a minute)…</p>`;
+    const b = await call("/api/gen/balance?provider=flow");
+    out.innerHTML = b.available === false ? `<div class="banner bad">${esc(b.reason)}</div>` : `<div class="banner">${ico("check", 15)} Flow is ready: <b>${amount(b.amount, "credits")}</b> left${b.plan ? ` · plan ${esc(b.plan)}` : ""}.</div>`;
+  });
   $$("[data-test]").forEach((b) => (b.onclick = guard(async () => {
     out.innerHTML = `<p class="hint">Testing…</p>`;
     try {
@@ -1017,7 +1047,8 @@ async function pageSettings() {
       budgets: { perGeneration: n("b-per"), monthly: n("b-mon"), warnAtPercent: n("b-warn"), autoApproveUnder: n("b-auto") },
       claude: { monthlyBudget: n("c-bud"), model: $("#c-model").value, effort: $("#c-eff").value },
       retention: { keepProviderPayloads: $("#r-keep").checked, cdnDays: n("r-cdn") },
-      providers: { fal: { enabled: $("#p-fal").checked } },
+      credits: { perGeneration: n("cr-per"), monthly: n("cr-mon"), autoApproveUnder: n("cr-auto") },
+      providers: { fal: { enabled: $("#p-fal").checked }, flow: { enabled: $("#p-flow").checked } },
     });
     toast("Settings saved.");
   });

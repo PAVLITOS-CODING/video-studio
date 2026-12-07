@@ -56,9 +56,25 @@ export function estimateCost(model, req) {
     const inputs = (req.referenceImages ?? []).length + (req.startImage ? 1 : 0);
     per = n * (p.rates[tier] + (p.perInputImage ?? 0) * inputs);
     lines.push(`${n} image(s) × $${p.rates[tier]} (${tier})${p.perInputImage && inputs ? ` + ${inputs} input image(s) × $${p.perInputImage} per output` : ""}`);
+  } else if (p.type === "credits") {
+    // Flow subscription credits. flat: one price per generation; perSecond: { "<res>": [rate up to tierAt s, rate after] }
+    if (p.flat !== undefined) {
+      per = p.flat;
+      lines.push(`${p.flat} credits per ${model.kind === "image" ? "image" : `${p.fixedSeconds ?? ""} s clip`.trim()}`);
+    } else {
+      const res = req.resolution ?? model.profile?.roles?.resolution?.default;
+      const seconds = Number(req.duration);
+      if (!Number.isFinite(seconds) || seconds <= 0) throw new Error("Choose a duration so the credits can be counted.");
+      const t = p.perSecond?.[res];
+      if (!t) throw new Error(`No credit price for ${res} on ${model.name}.`);
+      const first = Math.min(seconds, p.tierAt);
+      const rest = Math.max(0, seconds - p.tierAt);
+      per = first * t[0] + rest * t[1];
+      lines.push(`${first} s × ${t[0]} credits (${res})${rest ? ` + ${rest} s × ${t[1]} credits after ${p.tierAt} s` : ""}`);
+    }
   } else throw new Error(`Unknown pricing type for ${model.name}.`);
   if (count > 1) lines.push(`× ${count} generations`);
-  return { perGeneration: r4(per), total: r4(per * count), count, currency: "USD", lines, notes, source: p.source, checked: p.checked, exact: !p.approx && !req.draft };
+  return { perGeneration: r4(per), total: r4(per * count), count, currency: p.type === "credits" ? "credits" : "USD", lines, notes, source: p.source, checked: p.checked, exact: !p.approx && !req.draft };
 }
 
 /** Cheapest-first comparison of every model that can do this kind of request. */
@@ -69,7 +85,7 @@ export function compareModels(models, req) {
         const res = m.profile?.resolutions?.includes(req.resolution) ? req.resolution : m.profile?.resolutions?.find((x) => /720|768|1K|1k/.test(x)) ?? m.profile?.resolutions?.[0];
         const dur = m.profile?.durations ? (m.profile.durations.includes(Number(req.duration)) ? Number(req.duration) : m.profile.durations.reduce((a, b) => (Math.abs(b - req.duration) < Math.abs(a - req.duration) ? b : a))) : req.duration;
         const e = estimateCost(m, { ...req, resolution: res, duration: dur, count: 1 });
-        return { id: m.id, name: m.name, tier: m.tier, resolution: res, duration: dur, cost: e.perGeneration, perSecond: m.kind === "video" ? r4(e.perGeneration / dur) : null };
+        return { id: m.id, name: m.name, tier: m.tier, provider: m.provider, currency: e.currency, resolution: res, duration: dur, cost: e.perGeneration, perSecond: m.kind === "video" ? r4(e.perGeneration / dur) : null };
       } catch (e) {
         return { id: m.id, name: m.name, tier: m.tier, error: e.message };
       }

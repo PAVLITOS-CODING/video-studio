@@ -1,203 +1,954 @@
 {
-  "_about": "Curated models. Each endpoint was confirmed to exist in fal's model search API, its input schema is in snapshot.json, and prices were copied from the model's official page (pricing.source) on pricing.checked. The engine never sends a parameter that is not in the live/snapshot schema. Run `node studio/cli.mjs gen sync` to refresh; a changed price text marks the model 'price stale' until a person re-checks it (`gen sync --accept <id>`).",
-  "_commercial": "fal shows a 'Commercial use' badge on every model below, but the model vendors' own terms are not published on fal. Fine for our own internal use; resale/SaaS use is a launch blocker until confirmed in writing (see docs/LEGAL-COMPLIANCE.md).",
-  "models": [
-    {
-      "id": "seedance-25-flash-i2v",
-      "provider": "fal",
-      "endpoint": "bytedance/seedance-2.5/flash/image-to-video",
-      "name": "Seedance 2.5 Flash",
-      "vendor": "ByteDance",
-      "family": "Seedance",
-      "kind": "video",
-      "mode": "image-to-video",
-      "tier": "balanced",
-      "strengths": ["very faithful to the start image", "start + end frame", "native audio", "up to 30 s"],
-      "pricing": { "type": "per_second", "rates": { "480p": 0.1345, "720p": 0.3024 }, "approx": true, "source": "https://fal.ai/models/bytedance/seedance-2.5/flash/image-to-video/llms.txt", "checked": "2026-12-07" }
+ "_about": "Curated models. Each endpoint was confirmed to exist in fal's model search API, its input schema is in snapshot.json, and prices were copied from the model's official page (pricing.source) on pricing.checked. The engine never sends a parameter that is not in the live/snapshot schema. Run `node studio/cli.mjs gen sync` to refresh; a changed price text marks the model 'price stale' until a person re-checks it (`gen sync --accept <id>`).",
+ "_commercial": "fal shows a 'Commercial use' badge on every model below, but the model vendors' own terms are not published on fal. Fine for our own internal use; resale/SaaS use is a launch blocker until confirmed in writing (see docs/LEGAL-COMPLIANCE.md).",
+ "models": [
+  {
+   "provider": "flow",
+   "vendor": "Google",
+   "family": "Google Flow",
+   "id": "flow-omni12-i2v",
+   "endpoint": "flow:video:Omni 1.2 Flash",
+   "name": "Omni 1.2 Flash (Flow)",
+   "kind": "video",
+   "mode": "image-to-video",
+   "tier": "balanced",
+   "strengths": [
+    "your Flow credits, no money",
+    "3 to 15 s",
+    "good scene consistency"
+   ],
+   "notes": "Your Google Flow subscription (credits, not money), through flow-mcp in its own Chrome window. Personal use only.",
+   "pricing": {
+    "type": "credits",
+    "perSecond": {
+     "720p": [
+      3,
+      6
+     ],
+     "360p": [
+      1,
+      2
+     ]
     },
-    {
-      "id": "seedance-25-flash-t2v",
-      "provider": "fal",
-      "endpoint": "bytedance/seedance-2.5/flash/text-to-video",
-      "name": "Seedance 2.5 Flash (text)",
-      "vendor": "ByteDance",
-      "family": "Seedance",
-      "kind": "video",
-      "mode": "text-to-video",
-      "tier": "balanced",
-      "strengths": ["cinematic motion from text only", "native audio"],
-      "pricing": { "type": "per_second", "rates": { "480p": 0.1345, "720p": 0.3024 }, "approx": true, "source": "https://fal.ai/models/bytedance/seedance-2.5/flash/text-to-video/llms.txt", "checked": "2026-12-07" }
+    "tierAt": 10,
+    "source": "flow-mcp playbook (Flow's own credit quote, read live before every generation); checked 2026-12-07",
+    "checked": "2026-12-07"
+   },
+   "schema": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "description": "Full English prompt: action, shot and camera move, location, style, light, sound."
+     },
+     "duration": {
+      "type": "integer",
+      "min": 3,
+      "max": 15,
+      "default": 5,
+      "description": "Any whole second from 3 to 15. Past 10 s every second costs double."
+     },
+     "resolution": {
+      "type": "string",
+      "enum": [
+       "720p",
+       "360p"
+      ],
+      "default": "720p",
+      "description": "Omni only. 360p costs a third of 720p (good for drafts)."
+     },
+     "aspect_ratio": {
+      "type": "string",
+      "enum": [
+       "16:9",
+       "9:16"
+      ],
+      "default": "16:9",
+      "description": "Video: 16:9 or 9:16."
+     },
+     "first_frame": {
+      "type": "string",
+      "description": "First frame (a picture on this PC)."
+     }
     },
-    {
-      "id": "seedance-25-flash-ref",
-      "provider": "fal",
-      "endpoint": "bytedance/seedance-2.5/flash/reference-to-video",
-      "name": "Seedance 2.5 Flash References",
-      "vendor": "ByteDance",
-      "family": "Seedance",
-      "kind": "video",
-      "mode": "reference-to-video",
-      "tier": "balanced",
-      "strengths": ["several product photos as references (consistency)", "motion reference video", "edit or extend a video"],
-      "pricing": { "type": "per_second", "rates": { "480p": 0.1345, "720p": 0.3024 }, "videoInputFactor": 0.614, "chargesInputVideoSeconds": true, "approx": true, "source": "https://fal.ai/models/bytedance/seedance-2.5/flash/reference-to-video/llms.txt", "checked": "2026-12-07" }
+    "required": [
+     "prompt",
+     "first_frame"
+    ]
+   }
+  },
+  {
+   "provider": "flow",
+   "vendor": "Google",
+   "family": "Google Flow",
+   "id": "flow-omni12-t2v",
+   "endpoint": "flow:video:Omni 1.2 Flash",
+   "name": "Omni 1.2 Flash (Flow)",
+   "kind": "video",
+   "mode": "text-to-video",
+   "tier": "balanced",
+   "strengths": [
+    "your Flow credits, no money",
+    "3 to 15 s"
+   ],
+   "notes": "Your Google Flow subscription (credits, not money), through flow-mcp in its own Chrome window. Personal use only.",
+   "pricing": {
+    "type": "credits",
+    "perSecond": {
+     "720p": [
+      3,
+      6
+     ],
+     "360p": [
+      1,
+      2
+     ]
     },
-    {
-      "id": "seedance-25-us-i2v",
-      "provider": "fal",
-      "endpoint": "bytedance/seedance-2.5/us/image-to-video",
-      "name": "Seedance 2.5 (US-hosted)",
-      "vendor": "ByteDance",
-      "family": "Seedance",
-      "kind": "video",
-      "mode": "image-to-video",
-      "tier": "premium",
-      "strengths": ["up to 1080p / 4K", "native draft mode", "start + end frame"],
-      "notes": "Hosted in the US. Draft pricing is not published; the estimate uses the selected resolution as an upper bound.",
-      "pricing": { "type": "per_second", "rates": { "480p": 0.2205, "720p": 0.473, "1080p": 1.164, "4k": 1.84 }, "approx": true, "source": "https://fal.ai/models/bytedance/seedance-2.5/us/image-to-video/llms.txt", "checked": "2026-12-07" }
+    "tierAt": 10,
+    "source": "flow-mcp playbook (Flow's own credit quote, read live before every generation); checked 2026-12-07",
+    "checked": "2026-12-07"
+   },
+   "schema": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "description": "Full English prompt: action, shot and camera move, location, style, light, sound."
+     },
+     "duration": {
+      "type": "integer",
+      "min": 3,
+      "max": 15,
+      "default": 5,
+      "description": "Any whole second from 3 to 15. Past 10 s every second costs double."
+     },
+     "resolution": {
+      "type": "string",
+      "enum": [
+       "720p",
+       "360p"
+      ],
+      "default": "720p",
+      "description": "Omni only. 360p costs a third of 720p (good for drafts)."
+     },
+     "aspect_ratio": {
+      "type": "string",
+      "enum": [
+       "16:9",
+       "9:16"
+      ],
+      "default": "16:9",
+      "description": "Video: 16:9 or 9:16."
+     }
     },
-    {
-      "id": "kling-v4-i2v",
-      "provider": "fal",
-      "endpoint": "kling/v4/image-to-video",
-      "name": "Kling 4.0",
-      "vendor": "Kuaishou",
-      "family": "Kling",
-      "kind": "video",
-      "mode": "image-to-video",
-      "tier": "premium",
-      "strengths": ["premium realism", "start, middle and end frames", "1080p / 4K", "HDR"],
-      "pricing": { "type": "per_second", "rates": { "720p": 0.157, "1080p": 0.235, "4k": 0.549 }, "addons": { "hdr": { "1080p": 0.047, "4k": 0.078 } }, "source": "https://fal.ai/models/kling/v4/image-to-video/llms.txt", "checked": "2026-12-07" }
+    "required": [
+     "prompt"
+    ]
+   }
+  },
+  {
+   "provider": "flow",
+   "vendor": "Google",
+   "family": "Google Flow",
+   "id": "flow-omni12-flf",
+   "endpoint": "flow:video:Omni 1.2 Flash",
+   "name": "Omni 1.2 Flash (Flow)",
+   "kind": "video",
+   "mode": "first-last-frame",
+   "tier": "balanced",
+   "strengths": [
+    "exact start and end frames",
+    "transformations and reveals"
+   ],
+   "notes": "Your Google Flow subscription (credits, not money), through flow-mcp in its own Chrome window. Personal use only.",
+   "pricing": {
+    "type": "credits",
+    "perSecond": {
+     "720p": [
+      3,
+      6
+     ],
+     "360p": [
+      1,
+      2
+     ]
     },
-    {
-      "id": "kling-v4-flash-i2v",
-      "provider": "fal",
-      "endpoint": "kling/v4/flash/image-to-video",
-      "name": "Kling 4.0 Flash",
-      "vendor": "Kuaishou",
-      "family": "Kling",
-      "kind": "video",
-      "mode": "image-to-video",
-      "tier": "economy",
-      "strengths": ["cheap fast drafts", "720p"],
-      "pricing": { "type": "per_second", "rates": { "720p": 0.094 }, "source": "https://fal.ai/models/kling/v4/flash/image-to-video/llms.txt", "checked": "2026-12-07" }
+    "tierAt": 10,
+    "source": "flow-mcp playbook (Flow's own credit quote, read live before every generation); checked 2026-12-07",
+    "checked": "2026-12-07"
+   },
+   "schema": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "description": "Full English prompt: action, shot and camera move, location, style, light, sound."
+     },
+     "duration": {
+      "type": "integer",
+      "min": 3,
+      "max": 15,
+      "default": 5,
+      "description": "Any whole second from 3 to 15. Past 10 s every second costs double."
+     },
+     "resolution": {
+      "type": "string",
+      "enum": [
+       "720p",
+       "360p"
+      ],
+      "default": "720p",
+      "description": "Omni only. 360p costs a third of 720p (good for drafts)."
+     },
+     "aspect_ratio": {
+      "type": "string",
+      "enum": [
+       "16:9",
+       "9:16"
+      ],
+      "default": "16:9",
+      "description": "Video: 16:9 or 9:16."
+     },
+     "first_frame": {
+      "type": "string",
+      "description": "First frame (a picture on this PC)."
+     },
+     "last_frame": {
+      "type": "string",
+      "description": "Last frame (a picture on this PC)."
+     }
     },
-    {
-      "id": "kling-v4-t2v",
-      "provider": "fal",
-      "endpoint": "kling/v4/text-to-video",
-      "name": "Kling 4.0 (text)",
-      "vendor": "Kuaishou",
-      "family": "Kling",
-      "kind": "video",
-      "mode": "text-to-video",
-      "tier": "premium",
-      "strengths": ["premium realism from text", "1080p / 4K"],
-      "pricing": { "type": "per_second", "rates": { "720p": 0.157, "1080p": 0.235, "4k": 0.549 }, "addons": { "hdr": { "1080p": 0.047, "4k": 0.078 } }, "source": "https://fal.ai/models/kling/v4/text-to-video/llms.txt", "checked": "2026-12-07" }
+    "required": [
+     "prompt",
+     "first_frame",
+     "last_frame"
+    ]
+   }
+  },
+  {
+   "provider": "flow",
+   "vendor": "Google",
+   "family": "Google Flow",
+   "id": "flow-omni12-ref",
+   "endpoint": "flow:video:Omni 1.2 Flash",
+   "name": "Omni 1.2 Flash (Flow)",
+   "kind": "video",
+   "mode": "reference-to-video",
+   "tier": "balanced",
+   "strengths": [
+    "up to 3 product photos as references"
+   ],
+   "notes": "Your Google Flow subscription (credits, not money), through flow-mcp in its own Chrome window. Personal use only.",
+   "pricing": {
+    "type": "credits",
+    "perSecond": {
+     "720p": [
+      3,
+      6
+     ],
+     "360p": [
+      1,
+      2
+     ]
     },
-    {
-      "id": "veo31-fast-i2v",
-      "provider": "fal",
-      "endpoint": "fal-ai/veo3.1/fast/image-to-video",
-      "name": "Veo 3.1 Fast",
-      "vendor": "Google",
-      "family": "Veo",
-      "kind": "video",
-      "mode": "image-to-video",
-      "tier": "balanced",
-      "strengths": ["strong physics and lighting", "native audio", "4, 6 or 8 s"],
-      "pricing": { "type": "per_second", "rates": { "720p": 0.1, "1080p": 0.1, "4k": 0.3 }, "audioRates": { "720p": 0.15, "1080p": 0.15, "4k": 0.35 }, "source": "https://fal.ai/models/fal-ai/veo3.1/fast/image-to-video/llms.txt", "checked": "2026-12-07" }
+    "tierAt": 10,
+    "source": "flow-mcp playbook (Flow's own credit quote, read live before every generation); checked 2026-12-07",
+    "checked": "2026-12-07"
+   },
+   "schema": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "description": "Full English prompt: action, shot and camera move, location, style, light, sound."
+     },
+     "duration": {
+      "type": "integer",
+      "min": 3,
+      "max": 15,
+      "default": 5,
+      "description": "Any whole second from 3 to 15. Past 10 s every second costs double."
+     },
+     "resolution": {
+      "type": "string",
+      "enum": [
+       "720p",
+       "360p"
+      ],
+      "default": "720p",
+      "description": "Omni only. 360p costs a third of 720p (good for drafts)."
+     },
+     "aspect_ratio": {
+      "type": "string",
+      "enum": [
+       "16:9",
+       "9:16"
+      ],
+      "default": "16:9",
+      "description": "Video: 16:9 or 9:16."
+     },
+     "reference_images": {
+      "type": "array",
+      "maxItems": 3,
+      "description": "Up to 3 reference pictures (product, person, place). Not combined with start/end frames."
+     }
     },
-    {
-      "id": "veo31-fast-t2v",
-      "provider": "fal",
-      "endpoint": "fal-ai/veo3.1/fast",
-      "name": "Veo 3.1 Fast (text)",
-      "vendor": "Google",
-      "family": "Veo",
-      "kind": "video",
-      "mode": "text-to-video",
-      "tier": "balanced",
-      "strengths": ["strong physics and lighting", "native audio"],
-      "pricing": { "type": "per_second", "rates": { "720p": 0.1, "1080p": 0.1, "4k": 0.3 }, "audioRates": { "720p": 0.15, "1080p": 0.15, "4k": 0.35 }, "source": "https://fal.ai/models/fal-ai/veo3.1/fast/llms.txt", "checked": "2026-12-07" }
+    "required": [
+     "prompt",
+     "reference_images"
+    ]
+   }
+  },
+  {
+   "provider": "flow",
+   "vendor": "Google",
+   "family": "Google Flow",
+   "id": "flow-veo31lite-i2v",
+   "endpoint": "flow:video:Veo 3.1 - Lite",
+   "name": "Veo 3.1 Lite (Flow)",
+   "kind": "video",
+   "mode": "image-to-video",
+   "tier": "economy",
+   "strengths": [
+    "Veo look, 10 credits per 8 s clip"
+   ],
+   "notes": "Your Google Flow subscription (credits, not money), through flow-mcp in its own Chrome window. Personal use only.",
+   "pricing": {
+    "type": "credits",
+    "flat": 10,
+    "fixedSeconds": 8,
+    "source": "flow-mcp playbook (Flow's own credit quote, read live before every generation); checked 2026-12-07",
+    "checked": "2026-12-07"
+   },
+   "schema": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "description": "Full English prompt: action, shot and camera move, location, style, light, sound."
+     },
+     "duration": {
+      "type": "integer",
+      "enum": [
+       8
+      ],
+      "default": 8,
+      "description": "Veo 3.1 Lite clips are fixed at 8 s."
+     },
+     "aspect_ratio": {
+      "type": "string",
+      "enum": [
+       "16:9",
+       "9:16"
+      ],
+      "default": "16:9",
+      "description": "Video: 16:9 or 9:16."
+     },
+     "first_frame": {
+      "type": "string",
+      "description": "First frame (a picture on this PC)."
+     }
     },
-    {
-      "id": "veo31-fast-flf",
-      "provider": "fal",
-      "endpoint": "fal-ai/veo3.1/fast/first-last-frame-to-video",
-      "name": "Veo 3.1 Fast (first + last frame)",
-      "vendor": "Google",
-      "family": "Veo",
-      "kind": "video",
-      "mode": "first-last-frame",
-      "tier": "balanced",
-      "strengths": ["exact start and end frames", "transformations and reveals"],
-      "pricing": { "type": "per_second", "rates": { "720p": 0.1, "1080p": 0.1, "4k": 0.3 }, "audioRates": { "720p": 0.15, "1080p": 0.15, "4k": 0.35 }, "source": "https://fal.ai/models/fal-ai/veo3.1/fast/first-last-frame-to-video/llms.txt", "checked": "2026-12-07" }
+    "required": [
+     "prompt",
+     "first_frame"
+    ]
+   }
+  },
+  {
+   "provider": "flow",
+   "vendor": "Google",
+   "family": "Google Flow",
+   "id": "flow-veo31lite-t2v",
+   "endpoint": "flow:video:Veo 3.1 - Lite",
+   "name": "Veo 3.1 Lite (Flow)",
+   "kind": "video",
+   "mode": "text-to-video",
+   "tier": "economy",
+   "strengths": [
+    "Veo look, 10 credits per 8 s clip"
+   ],
+   "notes": "Your Google Flow subscription (credits, not money), through flow-mcp in its own Chrome window. Personal use only.",
+   "pricing": {
+    "type": "credits",
+    "flat": 10,
+    "fixedSeconds": 8,
+    "source": "flow-mcp playbook (Flow's own credit quote, read live before every generation); checked 2026-12-07",
+    "checked": "2026-12-07"
+   },
+   "schema": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "description": "Full English prompt: action, shot and camera move, location, style, light, sound."
+     },
+     "duration": {
+      "type": "integer",
+      "enum": [
+       8
+      ],
+      "default": 8,
+      "description": "Veo 3.1 Lite clips are fixed at 8 s."
+     },
+     "aspect_ratio": {
+      "type": "string",
+      "enum": [
+       "16:9",
+       "9:16"
+      ],
+      "default": "16:9",
+      "description": "Video: 16:9 or 9:16."
+     }
     },
-    {
-      "id": "minimax-h3-i2v",
-      "provider": "fal",
-      "endpoint": "minimax/h3/image-to-video",
-      "name": "MiniMax H3",
-      "vendor": "MiniMax",
-      "family": "MiniMax",
-      "kind": "video",
-      "mode": "image-to-video",
-      "tier": "economy",
-      "strengths": ["very low price", "up to 4K", "start + end frame"],
-      "pricing": { "type": "per_second", "rates": { "480P": 0.05, "768P": 0.06, "2K": 0.13, "4K": 0.16 }, "source": "https://fal.ai/models/minimax/h3/image-to-video/llms.txt", "checked": "2026-12-07" }
+    "required": [
+     "prompt"
+    ]
+   }
+  },
+  {
+   "provider": "flow",
+   "vendor": "Google",
+   "family": "Google Flow",
+   "id": "flow-veo31lite-flf",
+   "endpoint": "flow:video:Veo 3.1 - Lite",
+   "name": "Veo 3.1 Lite (Flow)",
+   "kind": "video",
+   "mode": "first-last-frame",
+   "tier": "economy",
+   "strengths": [
+    "Veo look between two frames"
+   ],
+   "notes": "Your Google Flow subscription (credits, not money), through flow-mcp in its own Chrome window. Personal use only.",
+   "pricing": {
+    "type": "credits",
+    "flat": 10,
+    "fixedSeconds": 8,
+    "source": "flow-mcp playbook (Flow's own credit quote, read live before every generation); checked 2026-12-07",
+    "checked": "2026-12-07"
+   },
+   "schema": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "description": "Full English prompt: action, shot and camera move, location, style, light, sound."
+     },
+     "duration": {
+      "type": "integer",
+      "enum": [
+       8
+      ],
+      "default": 8,
+      "description": "Veo 3.1 Lite clips are fixed at 8 s."
+     },
+     "aspect_ratio": {
+      "type": "string",
+      "enum": [
+       "16:9",
+       "9:16"
+      ],
+      "default": "16:9",
+      "description": "Video: 16:9 or 9:16."
+     },
+     "first_frame": {
+      "type": "string",
+      "description": "First frame (a picture on this PC)."
+     },
+     "last_frame": {
+      "type": "string",
+      "description": "Last frame (a picture on this PC)."
+     }
     },
-    {
-      "id": "wan-30-i2v",
-      "provider": "fal",
-      "endpoint": "alibaba/wan-3.0/image-to-video",
-      "name": "Wan 3.0",
-      "vendor": "Alibaba",
-      "family": "Wan",
-      "kind": "video",
-      "mode": "image-to-video",
-      "tier": "economy",
-      "strengths": ["low price", "start + end frame", "native audio"],
-      "notes": "fal says pricing for this model is subject to change.",
-      "pricing": { "type": "per_second", "rates": { "480p": 0.05, "720p": 0.1, "1080p": 0.2 }, "source": "https://fal.ai/models/alibaba/wan-3.0/image-to-video/llms.txt", "checked": "2026-12-07" }
+    "required": [
+     "prompt",
+     "first_frame",
+     "last_frame"
+    ]
+   }
+  },
+  {
+   "provider": "flow",
+   "vendor": "Google",
+   "family": "Google Flow",
+   "id": "flow-nanobanana-t2i",
+   "endpoint": "flow:image:auto",
+   "name": "Nano Banana (Flow)",
+   "kind": "image",
+   "mode": "text-to-image",
+   "tier": "balanced",
+   "strengths": [
+    "0 credits",
+    "photoreal key frames"
+   ],
+   "notes": "Your Google Flow subscription (credits, not money), through flow-mcp in its own Chrome window. Personal use only.",
+   "pricing": {
+    "type": "credits",
+    "flat": 0,
+    "source": "flow-mcp playbook (Flow's own credit quote, read live before every generation); checked 2026-12-07",
+    "checked": "2026-12-07"
+   },
+   "schema": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "description": "Full English prompt: action, shot and camera move, location, style, light, sound."
+     },
+     "aspect_ratio": {
+      "type": "string",
+      "enum": [
+       "16:9",
+       "9:16",
+       "1:1",
+       "4:3",
+       "3:4"
+      ],
+      "default": "1:1",
+      "description": "Image aspect ratio."
+     }
     },
-    {
-      "id": "ltx-25-fast-i2v",
-      "provider": "fal",
-      "endpoint": "lightricks/ltx-2.5/image-to-video/fast",
-      "name": "LTX 2.5 Fast",
-      "vendor": "Lightricks",
-      "family": "LTX",
-      "kind": "video",
-      "mode": "image-to-video",
-      "tier": "economy",
-      "strengths": ["native camera moves (dolly, jib, focus shift)", "native audio included", "up to 4K"],
-      "pricing": { "type": "per_second", "rates": { "720p": 0.09, "1080p": 0.13, "1440p": 0.19, "2160p": 0.3 }, "source": "https://fal.ai/models/lightricks/ltx-2.5/image-to-video/fast/llms.txt", "checked": "2026-12-07" }
+    "required": [
+     "prompt"
+    ]
+   }
+  },
+  {
+   "provider": "flow",
+   "vendor": "Google",
+   "family": "Google Flow",
+   "id": "flow-nanobanana-edit",
+   "endpoint": "flow:image:auto",
+   "name": "Nano Banana (Flow)",
+   "kind": "image",
+   "mode": "image-edit",
+   "tier": "balanced",
+   "strengths": [
+    "0 credits",
+    "keeps your product, new scene"
+   ],
+   "notes": "Your Google Flow subscription (credits, not money), through flow-mcp in its own Chrome window. Personal use only.",
+   "pricing": {
+    "type": "credits",
+    "flat": 0,
+    "source": "flow-mcp playbook (Flow's own credit quote, read live before every generation); checked 2026-12-07",
+    "checked": "2026-12-07"
+   },
+   "schema": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "description": "Full English prompt: action, shot and camera move, location, style, light, sound."
+     },
+     "aspect_ratio": {
+      "type": "string",
+      "enum": [
+       "16:9",
+       "9:16",
+       "1:1",
+       "4:3",
+       "3:4"
+      ],
+      "default": "1:1",
+      "description": "Image aspect ratio."
+     },
+     "reference_images": {
+      "type": "array",
+      "maxItems": 3,
+      "description": "Up to 3 reference pictures (product, person, place). Not combined with start/end frames."
+     }
     },
-    {
-      "id": "seedream-55-edit",
-      "provider": "fal",
-      "endpoint": "bytedance/seedream/v5.5/edit",
-      "name": "Seedream 5.5 Edit",
-      "vendor": "ByteDance",
-      "family": "Seedream",
-      "kind": "image",
-      "mode": "image-edit",
-      "tier": "balanced",
-      "strengths": ["keeps the product identical", "places a product into new scenes", "several reference photos"],
-      "pricing": { "type": "per_image", "rates": { "1K": 0.03, "1.5K": 0.03, "2K": 0.0525, "4K": 0.1185 }, "perInputImage": 0.012, "source": "https://fal.ai/models/bytedance/seedream/v5.5/edit/llms.txt", "checked": "2026-12-07" }
+    "required": [
+     "prompt",
+     "reference_images"
+    ]
+   }
+  },
+  {
+   "id": "seedance-25-flash-i2v",
+   "provider": "fal",
+   "endpoint": "bytedance/seedance-2.5/flash/image-to-video",
+   "name": "Seedance 2.5 Flash",
+   "vendor": "ByteDance",
+   "family": "Seedance",
+   "kind": "video",
+   "mode": "image-to-video",
+   "tier": "balanced",
+   "strengths": [
+    "very faithful to the start image",
+    "start + end frame",
+    "native audio",
+    "up to 30 s"
+   ],
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "480p": 0.1345,
+     "720p": 0.3024
     },
-    {
-      "id": "flux-31-t2i",
-      "provider": "fal",
-      "endpoint": "blackforestlabs/flux-3.1/text-to-image",
-      "name": "FLUX 3.1",
-      "vendor": "Black Forest Labs",
-      "family": "FLUX",
-      "kind": "image",
-      "mode": "text-to-image",
-      "tier": "balanced",
-      "strengths": ["photoreal key frames", "1K to 4K"],
-      "pricing": { "type": "per_image", "rates": { "1k": 0.03, "2k": 0.06, "4k": 0.28 }, "source": "https://fal.ai/models/blackforestlabs/flux-3.1/text-to-image/llms.txt", "checked": "2026-12-07" }
-    }
-  ]
+    "approx": true,
+    "source": "https://fal.ai/models/bytedance/seedance-2.5/flash/image-to-video/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "seedance-25-flash-t2v",
+   "provider": "fal",
+   "endpoint": "bytedance/seedance-2.5/flash/text-to-video",
+   "name": "Seedance 2.5 Flash (text)",
+   "vendor": "ByteDance",
+   "family": "Seedance",
+   "kind": "video",
+   "mode": "text-to-video",
+   "tier": "balanced",
+   "strengths": [
+    "cinematic motion from text only",
+    "native audio"
+   ],
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "480p": 0.1345,
+     "720p": 0.3024
+    },
+    "approx": true,
+    "source": "https://fal.ai/models/bytedance/seedance-2.5/flash/text-to-video/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "seedance-25-flash-ref",
+   "provider": "fal",
+   "endpoint": "bytedance/seedance-2.5/flash/reference-to-video",
+   "name": "Seedance 2.5 Flash References",
+   "vendor": "ByteDance",
+   "family": "Seedance",
+   "kind": "video",
+   "mode": "reference-to-video",
+   "tier": "balanced",
+   "strengths": [
+    "several product photos as references (consistency)",
+    "motion reference video",
+    "edit or extend a video"
+   ],
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "480p": 0.1345,
+     "720p": 0.3024
+    },
+    "videoInputFactor": 0.614,
+    "chargesInputVideoSeconds": true,
+    "approx": true,
+    "source": "https://fal.ai/models/bytedance/seedance-2.5/flash/reference-to-video/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "seedance-25-us-i2v",
+   "provider": "fal",
+   "endpoint": "bytedance/seedance-2.5/us/image-to-video",
+   "name": "Seedance 2.5 (US-hosted)",
+   "vendor": "ByteDance",
+   "family": "Seedance",
+   "kind": "video",
+   "mode": "image-to-video",
+   "tier": "premium",
+   "strengths": [
+    "up to 1080p / 4K",
+    "native draft mode",
+    "start + end frame"
+   ],
+   "notes": "Hosted in the US. Draft pricing is not published; the estimate uses the selected resolution as an upper bound.",
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "480p": 0.2205,
+     "720p": 0.473,
+     "1080p": 1.164,
+     "4k": 1.84
+    },
+    "approx": true,
+    "source": "https://fal.ai/models/bytedance/seedance-2.5/us/image-to-video/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "kling-v4-i2v",
+   "provider": "fal",
+   "endpoint": "kling/v4/image-to-video",
+   "name": "Kling 4.0",
+   "vendor": "Kuaishou",
+   "family": "Kling",
+   "kind": "video",
+   "mode": "image-to-video",
+   "tier": "premium",
+   "strengths": [
+    "premium realism",
+    "start, middle and end frames",
+    "1080p / 4K",
+    "HDR"
+   ],
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "720p": 0.157,
+     "1080p": 0.235,
+     "4k": 0.549
+    },
+    "addons": {
+     "hdr": {
+      "1080p": 0.047,
+      "4k": 0.078
+     }
+    },
+    "source": "https://fal.ai/models/kling/v4/image-to-video/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "kling-v4-flash-i2v",
+   "provider": "fal",
+   "endpoint": "kling/v4/flash/image-to-video",
+   "name": "Kling 4.0 Flash",
+   "vendor": "Kuaishou",
+   "family": "Kling",
+   "kind": "video",
+   "mode": "image-to-video",
+   "tier": "economy",
+   "strengths": [
+    "cheap fast drafts",
+    "720p"
+   ],
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "720p": 0.094
+    },
+    "source": "https://fal.ai/models/kling/v4/flash/image-to-video/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "kling-v4-t2v",
+   "provider": "fal",
+   "endpoint": "kling/v4/text-to-video",
+   "name": "Kling 4.0 (text)",
+   "vendor": "Kuaishou",
+   "family": "Kling",
+   "kind": "video",
+   "mode": "text-to-video",
+   "tier": "premium",
+   "strengths": [
+    "premium realism from text",
+    "1080p / 4K"
+   ],
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "720p": 0.157,
+     "1080p": 0.235,
+     "4k": 0.549
+    },
+    "addons": {
+     "hdr": {
+      "1080p": 0.047,
+      "4k": 0.078
+     }
+    },
+    "source": "https://fal.ai/models/kling/v4/text-to-video/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "veo31-fast-i2v",
+   "provider": "fal",
+   "endpoint": "fal-ai/veo3.1/fast/image-to-video",
+   "name": "Veo 3.1 Fast",
+   "vendor": "Google",
+   "family": "Veo",
+   "kind": "video",
+   "mode": "image-to-video",
+   "tier": "balanced",
+   "strengths": [
+    "strong physics and lighting",
+    "native audio",
+    "4, 6 or 8 s"
+   ],
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "720p": 0.1,
+     "1080p": 0.1,
+     "4k": 0.3
+    },
+    "audioRates": {
+     "720p": 0.15,
+     "1080p": 0.15,
+     "4k": 0.35
+    },
+    "source": "https://fal.ai/models/fal-ai/veo3.1/fast/image-to-video/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "veo31-fast-t2v",
+   "provider": "fal",
+   "endpoint": "fal-ai/veo3.1/fast",
+   "name": "Veo 3.1 Fast (text)",
+   "vendor": "Google",
+   "family": "Veo",
+   "kind": "video",
+   "mode": "text-to-video",
+   "tier": "balanced",
+   "strengths": [
+    "strong physics and lighting",
+    "native audio"
+   ],
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "720p": 0.1,
+     "1080p": 0.1,
+     "4k": 0.3
+    },
+    "audioRates": {
+     "720p": 0.15,
+     "1080p": 0.15,
+     "4k": 0.35
+    },
+    "source": "https://fal.ai/models/fal-ai/veo3.1/fast/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "veo31-fast-flf",
+   "provider": "fal",
+   "endpoint": "fal-ai/veo3.1/fast/first-last-frame-to-video",
+   "name": "Veo 3.1 Fast (first + last frame)",
+   "vendor": "Google",
+   "family": "Veo",
+   "kind": "video",
+   "mode": "first-last-frame",
+   "tier": "balanced",
+   "strengths": [
+    "exact start and end frames",
+    "transformations and reveals"
+   ],
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "720p": 0.1,
+     "1080p": 0.1,
+     "4k": 0.3
+    },
+    "audioRates": {
+     "720p": 0.15,
+     "1080p": 0.15,
+     "4k": 0.35
+    },
+    "source": "https://fal.ai/models/fal-ai/veo3.1/fast/first-last-frame-to-video/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "wan-30-i2v",
+   "provider": "fal",
+   "endpoint": "alibaba/wan-3.0/image-to-video",
+   "name": "Wan 3.0",
+   "vendor": "Alibaba",
+   "family": "Wan",
+   "kind": "video",
+   "mode": "image-to-video",
+   "tier": "economy",
+   "strengths": [
+    "low price",
+    "start + end frame",
+    "native audio"
+   ],
+   "notes": "fal says pricing for this model is subject to change.",
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "480p": 0.05,
+     "720p": 0.1,
+     "1080p": 0.2
+    },
+    "source": "https://fal.ai/models/alibaba/wan-3.0/image-to-video/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "ltx-25-fast-i2v",
+   "provider": "fal",
+   "endpoint": "lightricks/ltx-2.5/image-to-video/fast",
+   "name": "LTX 2.5 Fast",
+   "vendor": "Lightricks",
+   "family": "LTX",
+   "kind": "video",
+   "mode": "image-to-video",
+   "tier": "economy",
+   "strengths": [
+    "native camera moves (dolly, jib, focus shift)",
+    "native audio included",
+    "up to 4K"
+   ],
+   "pricing": {
+    "type": "per_second",
+    "rates": {
+     "720p": 0.09,
+     "1080p": 0.13,
+     "1440p": 0.19,
+     "2160p": 0.3
+    },
+    "source": "https://fal.ai/models/lightricks/ltx-2.5/image-to-video/fast/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "seedream-55-edit",
+   "provider": "fal",
+   "endpoint": "bytedance/seedream/v5.5/edit",
+   "name": "Seedream 5.5 Edit",
+   "vendor": "ByteDance",
+   "family": "Seedream",
+   "kind": "image",
+   "mode": "image-edit",
+   "tier": "balanced",
+   "strengths": [
+    "keeps the product identical",
+    "places a product into new scenes",
+    "several reference photos"
+   ],
+   "pricing": {
+    "type": "per_image",
+    "rates": {
+     "1K": 0.03,
+     "1.5K": 0.03,
+     "2K": 0.0525,
+     "4K": 0.1185
+    },
+    "perInputImage": 0.012,
+    "source": "https://fal.ai/models/bytedance/seedream/v5.5/edit/llms.txt",
+    "checked": "2026-12-07"
+   }
+  },
+  {
+   "id": "flux-31-t2i",
+   "provider": "fal",
+   "endpoint": "blackforestlabs/flux-3.1/text-to-image",
+   "name": "FLUX 3.1",
+   "vendor": "Black Forest Labs",
+   "family": "FLUX",
+   "kind": "image",
+   "mode": "text-to-image",
+   "tier": "balanced",
+   "strengths": [
+    "photoreal key frames",
+    "1K to 4K"
+   ],
+   "pricing": {
+    "type": "per_image",
+    "rates": {
+     "1k": 0.03,
+     "2k": 0.06,
+     "4k": 0.28
+    },
+    "source": "https://fal.ai/models/blackforestlabs/flux-3.1/text-to-image/llms.txt",
+    "checked": "2026-12-07"
+   }
+  }
+ ]
 }

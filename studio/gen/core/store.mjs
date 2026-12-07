@@ -79,8 +79,9 @@ export const DEFAULT_SETTINGS = {
     warnAtPercent: 80,
     autoApproveUnder: 0, // USD: 0 = every paid generation needs a click on "Approve"
   },
+  credits: { perGeneration: 30, monthly: 1000, autoApproveUnder: 0 }, // Google Flow subscription credits (separate from USD)
   claude: { model: "claude-opus-5-5", effort: "medium", monthlyBudget: 20 },
-  providers: { fal: { enabled: true }, mock: { enabled: true } },
+  providers: { flow: { enabled: true }, fal: { enabled: true }, mock: { enabled: true } },
   // keepProviderPayloads=false sends X-Fal-Store-IO: 0 (fal keeps no request history; more private, but a result
   // that was not downloaded yet may be harder to recover). cdnDays: how long fal keeps uploaded/generated files.
   retention: { keepProviderPayloads: true, cdnDays: 30 },
@@ -92,8 +93,9 @@ export function getSettings() {
     ...DEFAULT_SETTINGS,
     ...s,
     budgets: { ...DEFAULT_SETTINGS.budgets, ...(s.budgets ?? {}) },
+    credits: { ...DEFAULT_SETTINGS.credits, ...(s.credits ?? {}) },
     claude: { ...DEFAULT_SETTINGS.claude, ...(s.claude ?? {}) },
-    providers: { ...DEFAULT_SETTINGS.providers, ...(s.providers ?? {}) },
+    providers: Object.fromEntries(Object.entries({ ...DEFAULT_SETTINGS.providers, ...(s.providers ?? {}) }).map(([k, v]) => [k, { ...(DEFAULT_SETTINGS.providers[k] ?? {}), ...v }])),
     retention: { ...DEFAULT_SETTINGS.retention, ...(s.retention ?? {}) },
   };
 }
@@ -104,6 +106,7 @@ export function saveSettings(patch) {
     ...cur,
     ...patch,
     budgets: { ...cur.budgets, ...(patch.budgets ?? {}) },
+    credits: { ...cur.credits, ...(patch.credits ?? {}) },
     claude: { ...cur.claude, ...(patch.claude ?? {}) },
     providers: { ...cur.providers, ...(patch.providers ?? {}) },
     retention: { ...cur.retention, ...(patch.retention ?? {}) },
@@ -114,6 +117,12 @@ export function saveSettings(patch) {
     next.budgets[k] = n;
   }
   if (next.budgets.autoApproveUnder > next.budgets.perGeneration) throw new Error("Auto-approve cannot be higher than the per-generation budget.");
+  for (const k of ["perGeneration", "monthly", "autoApproveUnder"]) {
+    const n = Number(next.credits[k]);
+    if (!Number.isFinite(n) || n < 0) throw new Error(`Flow credit limit "${k}" must be a number of 0 or more.`);
+    next.credits[k] = n;
+  }
+  if (next.credits.autoApproveUnder > next.credits.perGeneration) throw new Error("Credit auto-approve cannot be higher than the credits allowed per generation.");
   if (!["economy", "balanced", "max"].includes(next.qualityMode)) throw new Error("Unknown quality mode.");
   writeJson(SETTINGS_FILE, next);
   return next;

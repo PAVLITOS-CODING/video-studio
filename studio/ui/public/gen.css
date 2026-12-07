@@ -262,3 +262,5 @@ input[type=range] { accent-color: var(--azure); }
   .g-dir { height: auto; }
 }
 .g-modes { display: grid; grid-template-columns: 1fr 1fr; }
+
+.g-sub { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #8a8f98); margin: 14px 0 6px; }

@@ -7,7 +7,7 @@ import { secretStatus, setSecret, deleteSecret, getSecret } from "./core/secrets
 import { loadCatalog, syncCatalog, acceptLive } from "./catalog/catalog.mjs";
 import { presetLibrary } from "./presets.mjs";
 import { compareModels } from "./pricing.mjs";
-import { spendSummary, claudeSpend, thisMonth, jobCharge } from "./budget.mjs";
+import { spendSummary, claudeSpend, thisMonth, jobCharge, creditCharge, creditSummary } from "./budget.mjs";
 import { listProviders, getProvider } from "./providers/index.mjs";
 import * as engine from "./engine.mjs";
 import * as director from "./director.mjs";
@@ -25,18 +25,23 @@ function startTask(kind, fn) {
   return t;
 }
 
-const lightJob = (j) => ({ id: j.id, title: j.title, kind: j.kind, mode: j.mode, modelId: j.modelId, modelName: j.modelName, mock: j.mock, status: j.status, group: engine.STATUS_GROUP[j.status], thumb: j.thumb, outputs: j.outputs, favorite: j.favorite, projectId: j.projectId, parentId: j.parentId, createdAt: j.createdAt, cost: j.cost, charge: jobCharge(j), queuePosition: j.queuePosition, request: j.request, error: j.error, lastError: j.lastError });
+const lightJob = (j) => ({ id: j.id, title: j.title, kind: j.kind, mode: j.mode, modelId: j.modelId, modelName: j.modelName, mock: j.mock, status: j.status, group: engine.STATUS_GROUP[j.status], thumb: j.thumb, outputs: j.outputs, favorite: j.favorite, projectId: j.projectId, parentId: j.parentId, createdAt: j.createdAt, cost: j.cost, charge: jobCharge(j), credits: creditCharge(j), queuePosition: j.queuePosition, request: j.request, error: j.error, lastError: j.lastError });
 
 function usageReport() {
   const jobs = engine.listJobs();
   const months = [...new Set(jobs.map((j) => new Date(j.createdAt).toISOString().slice(0, 7)))].sort().reverse();
   const byModel = {};
   for (const j of jobs) {
+    if (j.mock) continue;
     const c = jobCharge(j);
-    if (!c && j.mock) continue;
     const k = j.modelName ?? j.modelId;
-    byModel[k] ??= { model: k, generations: 0, estimated: 0, confirmed: 0, seconds: 0 };
+    byModel[k] ??= { model: k, generations: 0, estimated: 0, confirmed: 0, credits: 0, seconds: 0 };
     byModel[k].generations++;
+    if (j.cost?.currency === "credits") {
+      byModel[k].credits += creditCharge(j);
+      byModel[k].seconds += j.outputs?.[0]?.seconds ?? 0;
+      continue;
+    }
     if (j.cost?.confirmed !== null && j.cost?.confirmed !== undefined) byModel[k].confirmed += j.cost.confirmed;
     else byModel[k].estimated += c;
     byModel[k].seconds += j.outputs?.[0]?.seconds ?? 0;
@@ -54,11 +59,13 @@ function usageReport() {
   return {
     month: thisMonth(),
     generation: spendSummary(jobs),
-    history: months.slice(0, 12).map((m) => ({ ...spendSummary(jobs, { month: m }), claude: claudeSpend(m).cost })),
+    credits: creditSummary(jobs),
+    creditLimits: getSettings().credits,
+    history: months.slice(0, 12).map((m) => ({ ...spendSummary(jobs, { month: m }), credits: creditSummary(jobs, { month: m }).used, claude: claudeSpend(m).cost })),
     byModel: Object.values(byModel).sort((a, b) => b.confirmed + b.estimated - (a.confirmed + a.estimated)),
     claude: claudeSpend(),
     claudeByPurpose: Object.values(claudeByPurpose),
-    recent: jobs.slice(0, 40).map((j) => ({ id: j.id, title: j.title, model: j.modelName, status: j.status, mock: j.mock, at: j.createdAt, estimated: j.cost?.estimated ?? 0, confirmed: j.cost?.confirmed ?? null, charge: jobCharge(j), billingNote: j.billingNote ?? null })),
+    recent: jobs.slice(0, 40).map((j) => ({ id: j.id, title: j.title, model: j.modelName, status: j.status, mock: j.mock, at: j.createdAt, estimated: j.cost?.estimated ?? 0, confirmed: j.cost?.confirmed ?? null, currency: j.cost?.currency ?? "USD", charge: jobCharge(j), credits: creditCharge(j), billingNote: j.billingNote ?? null })),
     recentClaude: claudeRows.slice(-30).reverse(),
     budgets: getSettings().budgets,
     claudeBudget: getSettings().claude.monthlyBudget,
@@ -73,7 +80,7 @@ export async function handleGen(req, res, url, { send, readBody, receiveFile, se
   const body = async () => readBody(req);
 
   if (req.method === "GET" && p === "/api/gen/bootstrap") {
-    return send(res, 200, { catalog: engine.catalogForUi(), presets: presetLibrary(), settings: getSettings(), secrets: secretStatus(), providers: listProviders(), spend: spendSummary(engine.listJobs()), claude: claudeSpend(), projects: listProjects(), directorModels: director.DIRECTOR_MODELS }), true;
+    return send(res, 200, { catalog: engine.catalogForUi(), presets: presetLibrary(), settings: getSettings(), secrets: secretStatus(), providers: listProviders(), spend: spendSummary(engine.listJobs()), credits: creditSummary(engine.listJobs()), claude: claudeSpend(), projects: listProjects(), directorModels: director.DIRECTOR_MODELS }), true;
   }
 
   // ---------- generation
@@ -188,8 +195,10 @@ export async function handleGen(req, res, url, { send, readBody, receiveFile, se
   // ---------- usage, balance, catalog
   if (req.method === "GET" && p === "/api/gen/usage") return send(res, 200, usageReport()), true;
   if (req.method === "GET" && p === "/api/gen/balance") {
-    const fal = getProvider("fal");
-    return send(res, 200, fal.ready().ok ? await fal.balance() : { available: false, reason: "No fal.ai key." }), true;
+    const id = url.searchParams.get("provider") === "flow" ? "flow" : "fal";
+    const pr = getProvider(id);
+    const ready = pr.ready();
+    return send(res, 200, ready.ok ? await pr.balance() : { available: false, reason: ready.reason }), true;
   }
   if (req.method === "POST" && p === "/api/gen/catalog/sync") {
     return send(res, 200, startTask("sync", async () => {

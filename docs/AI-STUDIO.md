@@ -1,6 +1,6 @@
 # xFlow AI Studio: architecture, state and roadmap
 
-Status on 2026-12-07 (branch `ai-engine`). This document is the map of the generative part of the app: cinematic AI clips and images made through paid model APIs (fal.ai first), planned by a Claude "AI Director", finished locally on the CPU.
+Status on 2026-12-07 (branch `ai-engine`). This document is the map of the generative part of the app: cinematic AI clips and images made through **Google Flow with the person's own subscription (credits, no money; personal use only)** or paid model APIs (fal.ai), planned by a Claude "AI Director", finished locally on the CPU.
 
 The older story-video pipeline (script → Kokoro voice → Remotion animation) is unchanged and still reachable from the side bar ("Story video", "Projects"). Its audit is in `docs/engine/EXISTING_APPLICATION_AUDIT.md`.
 
@@ -38,6 +38,8 @@ Rules enforced in code (`studio/gen/engine.mjs`, tests in `studio/gen/test/`):
 | Cancel | "Cancel" asks fal to stop. The UI says a charge is still possible; the outcome is recorded. |
 | Wrong prices | Prices come from the official per-model pricing pages (`llms.txt`), dated in `catalog/models.json`. `gen sync` re-reads them; if a model's pricing text changed, that model is blocked until a person accepts the change. |
 | Unsupported options | Each model's capability profile is built from its official OpenAPI schema (field names, enums, min/max). Unsupported options are disabled in the UI and refused by the server before any call. |
+| Flow credits | Google Flow runs are priced in **credits**, a separate pot from money: own per-generation limit (default 30), monthly limit (default 1000) and auto-approve limit (default 0 = always ask). The approved estimate is passed to flow-mcp as `max_credits`, so flow-mcp refuses a scene whose live Flow quote is higher. Credits Flow actually took (flow-mcp reads the balance before and after) are stored as the confirmed amount. |
+| flow-mcp restart | flow-mcp keeps its queue in memory. If it restarts, the studio cannot know whether Flow spent credits: the job becomes **needs checking** (look in the Flow project in Chrome), never resent. |
 | Keys | Stored with Windows DPAPI (current user) under `studio-data/secrets/`. Never sent to the browser, never in the repo or an installer. The API refuses calls from other websites (Origin / Host / Sec-Fetch-Site check). |
 
 ## 3. Code map
@@ -54,19 +56,22 @@ Rules enforced in code (`studio/gen/engine.mjs`, tests in `studio/gen/test/`):
 | `studio/gen/budget.mjs` | spend (estimated vs confirmed), per-generation / monthly / project limits, Claude spend (separate pot) |
 | `studio/gen/presets.mjs` | 18 camera moves, 12 effects, 5 looks; native control where a model has one, prompt wording otherwise |
 | `studio/gen/providers/fal.mjs` | fal queue REST adapter (submit, status, result, cancel, CDN upload, billing events, balance) |
+| `studio/gen/providers/flow.mjs` | Google Flow through the local **flow-mcp** program (`~/flow-mcp`, its own Chrome window): talks to flow-mcp's single "owner" process over `http://127.0.0.1:8787` with the token in `~/.flow-mcp/token` (starts the owner if none runs), so the studio, Claude Code and flow-mcp's own panel never drive Flow at once. Env overrides: `FLOW_MCP_DIR`, `FLOW_MCP_HOME`, `FLOW_MCP_PORT` |
 | `studio/gen/providers/mock.mjs` | free test provider: FFmpeg placeholder stamped "MOCK - NOT AI GENERATED" |
 | `studio/gen/engine.mjs` | quotes, approvals, job worker, recovery, downloads, confirmed charges, history, variations |
 | `studio/gen/director.mjs` | AI Director on the Claude API: analyse photos, plan concepts, improve prompts, review clips, chat |
 | `studio/gen/post.mjs` | local post-production recipes and multi-clip composition (non-destructive) |
 | `studio/gen/api.mjs` | HTTP routes `/api/gen/*`, `/gen-files/*`, `/gen-comp/*` |
 | `studio/ui/public/gen.js`, `gen.css` | the AI studio pages (Home, Create Video, Create Image, AI Director, Camera & Effects, My Creations, Video Editor, Usage & Costs, Settings & Integrations) |
-| `studio/gen/test/*.test.mjs` | 20 tests (engine, money rules, post-production, Director with a fake client, HTTP API through the real server) |
+| `studio/gen/test/*.test.mjs` | 26 tests (engine, money rules, post-production, Director with a fake client, HTTP API through the real server, Google Flow against a fake flow-mcp) |
 
 Adding a provider (e.g. a future Higgsfield API or a direct vendor API) = one file in `providers/` with the same methods (`ready, uploadFile, submit, status, result, cancel, billing, balance, download`) + catalog entries with `provider: "<id>"`. Nothing else knows provider details.
 
 ## 4. Models in the catalog (prices checked 2026-12-07)
 
-Video: Seedance 2.5 Flash (image, text, references), Seedance 2.5 US-hosted, Kling 4.0 and 4.0 Flash, Kling 4.0 text, Veo 3.1 Fast (image, text, first+last frame), MiniMax H3, Wan 3.0, LTX 2.5 Fast (native camera moves). Images: Seedream 5.5 Edit (product into new scenes), FLUX 3.1. Exact endpoints and rates: `studio/gen/catalog/models.json`.
+**Google Flow (your subscription, credits):** Omni 1.2 Flash (image, text, first+last frame, references; 3–15 s; 720p 3 credits/s up to 10 s then 6/s, 360p a third of that), Veo 3.1 Lite (image, text, first+last frame; fixed 8 s, 10 credits), Nano Banana images (text, edit/place product; 0 credits). Prices from flow-mcp's playbook, checked 2026-12-07. When Flow is connected, "Automatic" prefers these.
+
+**fal.ai (money):** Video: Seedance 2.5 Flash (image, text, references), Seedance 2.5 US-hosted, Kling 4.0 and 4.0 Flash, Kling 4.0 text, Veo 3.1 Fast (image, text, first+last frame), Wan 3.0, LTX 2.5 Fast (native camera moves). Images: Seedream 5.5 Edit (product into new scenes), FLUX 3.1. Exact endpoints and rates: `studio/gen/catalog/models.json`.
 
 The Director recommends among these by quality mode (Economy / Balanced / Max) and budget, with a cheap draft before a final.
 
@@ -83,7 +88,9 @@ The Director recommends among these by quality mode (Economy / Balanced / Max) a
 node --test "studio/gen/test/*.test.mjs"
 ```
 
-In the app, without a fal key every generation is a **test run** through the mock provider and every result carries a "MOCK · not AI" badge. With a key, the "Test run" box still allows free pipeline checks. No paid call has been made during development.
+`studio/gen/test/flow.test.mjs` runs the Flow provider against a fake flow-mcp server (no Google, no credits).
+
+In the app, with neither Google Flow nor a fal key every generation is a **test run** through the mock provider and every result carries a "MOCK · not AI" badge. With a key, the "Test run" box still allows free pipeline checks. No paid call has been made during development.
 
 ## 7. Roadmap
 
@@ -98,6 +105,8 @@ In the app, without a fal key every generation is a **test run** through the moc
 | 7. SaaS readiness | accounts and roles, server-side secret store, per-tenant storage and limits, credit wallet and payments, admin, moderation pipeline, AI-output labelling | planned; blocked by the legal items in `docs/LEGAL-COMPLIANCE.md` |
 
 ## 8. Known limits
+
+- Google Flow needs flow-mcp installed and signed in (`npm run login` in `~/flow-mcp`) **and a project open** in its Chrome window. flow-mcp paces generations (one at a time, 25–70 s pauses), so a Flow clip can take minutes. Settings → "Check Flow" shows what is missing and the credits left.
 
 - Estimates for "draft" modes and some add-ons are marked approximate; the confirmed charge is the truth.
 - Confirmed charges need a fal key allowed to read billing; otherwise the studio shows estimates only (and says why).

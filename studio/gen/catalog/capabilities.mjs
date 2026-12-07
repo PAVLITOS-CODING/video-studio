@@ -43,10 +43,10 @@ export function normalizeOpenApi(openapi) {
 const ROLES = {
   prompt: ["prompt"],
   negativePrompt: ["negative_prompt"],
-  startImage: ["start_image_url", "image_url", "first_frame_url"],
-  endImage: ["end_image_url", "last_frame_url"],
+  startImage: ["start_image_url", "image_url", "first_frame_url", "first_frame"],
+  endImage: ["end_image_url", "last_frame_url", "last_frame"],
   middleImages: ["middle_image_urls"],
-  referenceImages: ["image_urls", "reference_image_urls"],
+  referenceImages: ["image_urls", "reference_image_urls", "reference_images"],
   referenceVideos: ["video_urls"],
   sourceVideo: ["video_url"],
   referenceAudio: ["audio_urls"],

@@ -4,8 +4,9 @@
 // The engine, pricing, budgets, UI and Director never import a provider directly.
 import { fal } from "./fal.mjs";
 import { mock } from "./mock.mjs";
+import { flow } from "./flow.mjs";
 
-const PROVIDERS = { fal, mock };
+const PROVIDERS = { flow, fal, mock };
 
 export function getProvider(id) {
   const p = PROVIDERS[id];
@@ -13,4 +14,4 @@ export function getProvider(id) {
   return p;
 }
 
-export const listProviders = () => Object.values(PROVIDERS).map((p) => ({ id: p.id, label: p.label, real: p.real, ...p.ready() }));
+export const listProviders = () => Object.values(PROVIDERS).map((p) => ({ id: p.id, label: p.label, real: p.real, unit: p.unit ?? "USD", ...p.ready() }));

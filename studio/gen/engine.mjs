@@ -150,7 +150,7 @@ export function createQuote(spec) {
   const count = Math.max(1, Math.min(8, Math.trunc(Number(spec.count) || 1)));
   const estimate = estimateCost(model, { ...request, referenceVideoSeconds: refVideoSeconds, count });
   const jobs = listJobs();
-  const budget = checkBudget(jobs, { perGeneration: estimate.perGeneration, total: estimate.total, projectId: spec.projectId ?? null, mock: test });
+  const budget = checkBudget(jobs, { perGeneration: estimate.perGeneration, total: estimate.total, projectId: spec.projectId ?? null, mock: test, currency: estimate.currency });
 
   const fileHashes = {};
   for (const k of [...FILE_ROLES, ...LIST_ROLES]) if (request[k]) fileHashes[k] = request[k]; // upload ids are content hashes
@@ -198,7 +198,7 @@ export function approveQuote(quoteId, { by = "user", acceptDuplicate = false } =
   if (Date.now() > q.expiresAt) throw new Error("This estimate expired (prices and budgets may have changed). Press Estimate again.");
   if (q.duplicates.length && !acceptDuplicate) throw new Error("You already made exactly this generation. Confirm that you want to pay for it again, or create a variation.");
   // budgets may have changed since the quote (another job finished, settings edited)
-  const budget = checkBudget(listJobs(), { perGeneration: q.estimate.perGeneration, total: q.estimate.total, projectId: q.projectId, mock: q.test });
+  const budget = checkBudget(listJobs(), { perGeneration: q.estimate.perGeneration, total: q.estimate.total, projectId: q.projectId, mock: q.test, currency: q.estimate.currency });
   if (!budget.ok) throw new Error(budget.blocks.join(" "));
   if (by === "auto" && !budget.autoApprovable) throw new Error("This generation needs your approval.");
   q.used = true;
@@ -228,7 +228,7 @@ export function approveQuote(quoteId, { by = "user", acceptDuplicate = false } =
       inputHash: q.inputHash,
       quoteId: q.id,
       approval: { by, at: Date.now(), acceptDuplicate },
-      cost: { estimated: q.estimate.perGeneration, estimateLines: q.estimate.lines, confirmed: null, currency: "USD" },
+      cost: { estimated: q.estimate.perGeneration, estimateLines: q.estimate.lines, confirmed: null, currency: q.estimate.currency ?? "USD" },
       outputs: [],
       favorite: false,
       createdAt: Date.now(),
@@ -315,7 +315,7 @@ async function submitJob(job) {
   // last budget gate before money moves (other jobs may have finished meanwhile)
   if (!job.mock) {
     const others = listJobs().filter((j) => j.id !== job.id);
-    const b = checkBudget(others, { perGeneration: job.cost.estimated, total: job.cost.estimated, projectId: job.projectId });
+    const b = checkBudget(others, { perGeneration: job.cost.estimated, total: job.cost.estimated, projectId: job.projectId, currency: job.cost.currency });
     if (!b.ok) return setStatus(job, "failed", `Not sent: ${b.blocks.join(" ")}`, { error: b.blocks.join(" "), charged: false });
   }
   let input;
@@ -327,7 +327,7 @@ async function submitJob(job) {
   }
   setStatus(job, "submitting", "Sending to the provider");
   try {
-    const r = await provider.submit({ endpoint: job.provider.endpoint, input, kind: job.kind, seconds: job.request.duration, aspect: job.request.aspectRatio });
+    const r = await provider.submit({ endpoint: job.provider.endpoint, input, kind: job.kind, seconds: job.request.duration, aspect: job.request.aspectRatio, job });
     job.provider = { ...job.provider, ...r, submittedAt: Date.now() };
     job.nativeInput = input;
     setStatus(job, "queued", r.queuePosition ? `In the provider's queue (position ${r.queuePosition})` : "In the provider's queue", { queuePosition: r.queuePosition });
@@ -350,6 +350,7 @@ async function pollJob(job) {
     return;
   }
   job.logs = st.logs ?? job.logs;
+  if (st.state === "lost") return setStatus(job, "needs_check", st.error, { error: st.error });
   if (st.state === "queued" || st.state === "processing") {
     const status = job.status === "cancel_requested" ? "cancel_requested" : st.state;
     if (status !== job.status) setStatus(job, status, st.state === "processing" ? "Generating" : null, { queuePosition: st.queuePosition ?? null });
@@ -381,6 +382,11 @@ async function collectJob(job) {
       outputs.push({ file: name, type: o.type, w: info.w ?? o.width, h: info.h ?? o.height, seconds: info.seconds ? Math.round(info.seconds * 100) / 100 : null, sourceUrl: o.url });
     }
     const thumb = makeThumb(job.id, outputs[0]);
+    // Google Flow: flow-mcp measured the credits actually taken (balance before and after), so it is confirmed now
+    if (!job.mock && job.cost.currency === "credits" && typeof res.credits === "number") {
+      Object.assign(job.cost, { confirmed: res.credits, confirmedAt: Date.now(), confirmedBy: "provider" });
+      appendLedger("generations", { event: "billing.confirmed", jobId: job.id, requestId: job.provider.requestId, confirmed: res.credits, estimated: job.cost.estimated, currency: "credits" });
+    }
     setStatus(job, "completed", job.mock ? "Done (MOCK result, not AI generated)" : "Done", { outputs, thumb, seed: res.seed ?? job.request.seed ?? null, completedAt: Date.now(), billingCheckAt: Date.now() + 60000, billingTries: 0 });
   } catch (e) {
     job.lastError = e.message;

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-07: Google Flow provider (branch `ai-engine`)
+
+Added
+- Google Flow as a provider (`studio/gen/providers/flow.mjs`) through the local flow-mcp program: uses the credits of your own Flow subscription, no money. Models: Omni 1.2 Flash (image, text, first+last frame, references), Veo 3.1 Lite, Nano Banana images (0 credits). "Automatic" prefers Flow when it is connected.
+- Credits as their own budget: per-generation, monthly and auto-approve limits in Settings; quotes, buttons, Usage and Home show credits. The approved estimate is Flow's `max_credits` cap; credits actually taken are recorded as confirmed.
+- Settings: "Check Flow" (sign-in, open project, credits left) and a Flow on/off switch. Usage: Flow credits tile, meter and columns.
+- A job flow-mcp forgot after a restart becomes "needs checking" (never resent). 6 new tests with a fake flow-mcp.
+
+Fixed
+- Auto-approve 0 now always asks, also for a 0-cost run (before, a 0-credit image started without asking).
+
+Removed
+- MiniMax H3 (its licence excludes the EU).
+
 ## 2026-12-07: AI Studio (branch `ai-engine`)
 
 Added
