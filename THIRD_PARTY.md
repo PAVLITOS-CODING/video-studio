@@ -11,4 +11,7 @@ Each keeps its own licence. None of it is modified by this project.
 | Real-ESRGAN general x4v3 | Upscales small photos | BSD-3-Clause |
 | FFmpeg | Audio and video processing | LGPL/GPL, installed from its own package |
 | three.js | Draws the 3D logo flight (`logos3d` scene) | MIT |
+| @fal-ai/client | Uploads pictures to fal.ai for the AI studio (`studio/node_modules`) | MIT |
+| @anthropic-ai/sdk | Calls the Claude API for the AI Director | Apache-2.0 |
+| fal.ai and its hosted models (Seedance, Kling, Veo, MiniMax, Wan, LTX, Seedream, FLUX) | Paid AI generation through your own fal.ai account | fal.ai Terms of Service and each model vendor's terms. Read `docs/LEGAL-COMPLIANCE.md` before any resale |
 | Plus Jakarta Sans | The interface font (bundled in `studio/ui/public/fonts`, licence text next to it). Source: https://github.com/tokotype/PlusJakartaSans | SIL Open Font License 1.1 |

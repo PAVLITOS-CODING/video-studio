@@ -11,12 +11,14 @@ import { describeMedia, mediaKind } from "../lib/media.mjs";
 import { newJobDir, readJson } from "../lib/pipeline.mjs";
 import { editorAvailable } from "../lib/editor.mjs";
 import { briefPrompt, changePrompt, writeScript } from "../lib/brain.mjs";
+import { handleGen } from "../gen/api.mjs";
+import { startEngine } from "../gen/engine.mjs";
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 const PORT = Number(process.env.PORT ?? 4173);
 fs.mkdirSync(JOBS_DIR, { recursive: true });
 
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".ico": "image/x-icon", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".mp4": "video/mp4", ".mov": "video/quicktime", ".m4v": "video/mp4", ".webm": "video/webm", ".mkv": "video/x-matroska", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".srt": "text/plain; charset=utf-8", ".json": "application/json", ".ttf": "font/ttf", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".ico": "image/x-icon", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".mp4": "video/mp4", ".mov": "video/quicktime", ".m4v": "video/mp4", ".webm": "video/webm", ".mkv": "video/x-matroska", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".srt": "text/plain; charset=utf-8", ".json": "application/json", ".ttf": "font/ttf", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".gif": "image/gif" };
 const VOICES = { af_heart: "Warm US woman", af_bella: "Bright US woman", af_nicole: "Calm US woman", am_michael: "Friendly US man", am_adam: "Deep US man", bf_emma: "UK woman", bm_george: "UK man" };
 
 let busy = null; // id of the job currently being worked on
@@ -217,11 +219,30 @@ function listJobs() {
     .map((j) => ({ id: j.id, title: j.title ?? j.brief?.about?.slice(0, 50) ?? j.id, status: j.status, createdAt: j.createdAt, thumb: j.outputs?.length ? j.outputs[j.outputs.length - 1].thumbnail : null }));
 }
 
+/** The AI engine spends money: only this page may call it (blocks other websites and DNS-rebinding tricks). */
+function sameOrigin(req) {
+  const hostOk = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host ?? "");
+  const origin = req.headers.origin;
+  const originOk = !origin || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) && new URL(origin).port === String(PORT);
+  const site = req.headers["sec-fetch-site"];
+  return hostOk && originOk && (!site || site === "same-origin" || site === "none");
+}
+
 // ------------------------------------------------------------------ routes
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     const p = decodeURIComponent(url.pathname);
+
+    if (p.startsWith("/api/gen/") || p.startsWith("/gen-files/") || p.startsWith("/gen-comp/")) {
+      if (!sameOrigin(req)) return send(res, 403, { error: "forbidden" });
+      try {
+        if (await handleGen(req, res, url, { send, readBody, receiveFile, serveFile })) return;
+      } catch (e) {
+        return send(res, e.status && e.status < 500 ? e.status : 400, { error: e.message, code: e.code ?? null, details: e.details ?? null });
+      }
+      return send(res, 404, { error: "not found" });
+    }
 
     if (req.method === "GET" && p === "/api/status") return send(res, 200, { checks: doctor(), busy, editor: editorAvailable(), voices: VOICES, jobs: listJobs() });
 
@@ -463,6 +484,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, "127.0.0.1", () => {
   const url = `http://localhost:${PORT}`;
   console.log(`Video Studio is running at ${url}  (close this window to stop it)`);
+  startEngine();
   if (process.argv.includes("--open") && process.platform === "win32") spawn("cmd", ["/c", "start", "", url], { detached: true, stdio: "ignore" }).unref();
 });
 server.on("error", (e) => {

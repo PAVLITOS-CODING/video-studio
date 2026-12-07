@@ -17,6 +17,10 @@ You describe the video  ->  Claude writes the script (video.json)  ->  the studi
 
 Your videos are saved on this PC in the `jobs` folder. Nothing is uploaded anywhere except your request to Claude.
 
+## AI Studio: cinematic clips from a product photo
+
+The side bar's first section is the **AI Studio**. Upload a product photo, describe the shot, choose a model (or let it choose by Economy / Balanced / Max quality) and a camera move or effect. You see the price before anything runs; nothing is paid without your click (or an auto-approve limit you set). Clips are made by paid models through **your own fal.ai account**; the optional **AI Director** uses **your own Claude API key** (not the Claude subscription). Add both in **Settings & Integrations**; they are stored encrypted on this PC. Without a fal key everything runs as a free test with placeholder clips marked "MOCK · not AI". Costs (estimated and confirmed) are in **Usage & Costs**. Details: [docs/AI-STUDIO.md](docs/AI-STUDIO.md). Before selling clips or offering the studio to others: [docs/LEGAL-COMPLIANCE.md](docs/LEGAL-COMPLIANCE.md).
+
 ## Setting up a new Windows PC (once)
 
 You need a Claude account (Pro is enough). The repo is public, so no GitHub account is needed.
@@ -42,6 +46,7 @@ Claude only writes a ~3,000-token JSON script from `studio/AUTHORING.md` (one sh
 
 | Path | What |
 |---|---|
+| `studio/gen/` | the AI studio engine: catalog, prices, budgets, job queue, fal.ai + mock providers, AI Director, post-production, HTTP API; tests in `studio/gen/test` (`node --test "studio/gen/test/*.test.mjs"`) |
 | `studio/AUTHORING.md` | The script format and writing rules (given to Claude) |
 | `studio/cli.mjs` | `doctor`, `validate`, `preview`, `build`, `animate <photo> "what the letters do"` |
 | `studio/lib/` | validator, timeline, pipeline, Claude call, `animate.mjs` (letter animations) |
@@ -52,7 +57,7 @@ Claude only writes a ~3,000-token JSON script from `studio/AUTHORING.md` (one sh
 
 Try it without the UI: copy `studio/examples/demo` to `jobs/demo`, then `node studio/cli.mjs build jobs/demo`.
 
-Not in git: `jobs/`, all videos, `node_modules`, `tools/*-venv`, `tools/models`. Finished videos are rebuilt from scripts or attached to GitHub Releases.
+Not in git: `jobs/`, `studio-data/` (AI creations, costs, encrypted keys), all videos, `node_modules`, `tools/*-venv`, `tools/models`. Finished videos are rebuilt from scripts or attached to GitHub Releases.
 
 The older AdsInTxt project still lives here (`video-projects/remotion-studio/src/explainer*`); its notes are in `docs/archive/`. `scripts/setup-laptop.ps1` is the old full developer setup (Whisper etc.); regular PCs only need `Install.bat`.
 

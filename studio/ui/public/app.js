@@ -1,5 +1,6 @@
 // xFlow Studio front-end: plain JS, no build step.
 import { EditRoom } from "./editroom.js";
+import { showGen, leaveGen, GEN_NAV, genIcon } from "./gen.js";
 
 const $app = document.getElementById("app");
 const $busy = document.getElementById("busy-pill");
@@ -66,11 +67,14 @@ function renderSide() {
   const nav = document.getElementById("side-nav");
   const recents = state.jobs.slice(0, 5).map((j) => `<a class="rj ${dotOf(j.status)} ${page === "job" && j.id === current ? "on" : ""}" data-id="${esc(j.id)}" title="${esc(j.title)}"><span>${esc((j.title || "?").trim().charAt(0).toUpperCase())}</span></a>`).join("");
   nav.innerHTML = `
-    <a class="ni ${page === "create" ? "on" : ""}" data-go="create" title="Create">${ico("sparkle", 22)}<em>Create</em></a>
-    <a class="ni ${page === "projects" ? "on" : ""}" data-go="projects" title="Projects">${ico("folder", 22)}<em>Projects</em></a>
+    ${GEN_NAV.map(([id, icon, label]) => `<a class="ni ${page === "gen:" + id || (id === "creations" && page === "gen:creation") ? "on" : ""}" data-gen="${id}" title="${esc(label)}">${genIcon(icon, 21)}<em>${esc(label)}</em></a>`).join("")}
+    <div class="sep"></div>
+    <a class="ni ${page === "create" ? "on" : ""}" data-go="create" title="Story video (script, voice, animation)">${ico("sparkle", 22)}<em>Story video</em></a>
+    <a class="ni ${page === "projects" ? "on" : ""}" data-go="projects" title="Story video projects">${ico("folder", 22)}<em>Projects</em></a>
     ${recents ? `<div class="sep"></div><div class="recents">${recents}</div>` : ""}`;
   nav.querySelectorAll("[data-go]").forEach((el) => (el.onclick = () => (el.dataset.go === "create" ? showForm() : showProjects())));
   nav.querySelectorAll(".rj").forEach((el) => (el.onclick = () => openJob(el.dataset.id)));
+  nav.querySelectorAll("[data-gen]").forEach((el) => (el.onclick = () => openGen(el.dataset.gen)));
   const ok = state.checks.filter((c) => c.ok).length;
   const engine = ok === state.checks.length;
   document.getElementById("side-foot").innerHTML = `<span class="sd ${engine ? "ok" : "no"}" title="${engine ? "Video engine ready" : `Engine needs setup (${state.checks.length - ok})`}"></span><span class="sd ${state.editor ? "ok" : "no"}" title="${state.editor ? "xFlow timeline editor installed" : "xFlow timeline editor not installed"}"></span>`;
@@ -99,8 +103,22 @@ function jobCard(j) {
 }
 const wireCards = () => document.querySelectorAll(".job").forEach((el) => (el.onclick = () => openJob(el.dataset.id)));
 
+/** The AI studio (generative clips): its pages live in gen.js. */
+function openGen(section = "home", arg = null) {
+  leaveRoom();
+  leaveGen();
+  clearTimeout(timer);
+  current = null;
+  page = `gen:${section}`;
+  toTop();
+  history.replaceState(null, "", `#ai/${section}${arg ? `/${arg}` : ""}`);
+  renderSide();
+  showGen(section, arg, { setCrumb, onNav: openGen });
+}
+
 async function showProjects() {
   leaveRoom();
+  leaveGen();
   current = null;
   page = "projects";
   toTop();
@@ -131,6 +149,7 @@ const KIND_OF = (f) => (/^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv)$/i.
 
 async function showForm() {
   leaveRoom();
+  leaveGen();
   current = null;
   page = "create";
   toTop();
@@ -437,6 +456,7 @@ function wireEditor(job) {
 
 // ---------------------------------------------------------------- job screen
 async function openJob(id) {
+  leaveGen();
   current = id;
   page = "job";
   toTop();
@@ -586,6 +606,10 @@ async function delJob(id) {
   try { await api(`/api/jobs/${id}/delete`, {}); toast("Deleted"); showProjects(); } catch (e) { toast(e.message); }
 }
 
-document.getElementById("home-link").onclick = (e) => (e.preventDefault(), showForm());
+document.getElementById("home-link").onclick = (e) => (e.preventDefault(), openGen("home"));
 setInterval(() => refreshStatus(), 4000);
-refreshStatus().then(() => (location.hash.length > 1 ? openJob(location.hash.slice(1)) : showForm()));
+refreshStatus().then(() => {
+  const h = location.hash.slice(1);
+  if (h.startsWith("ai/")) return openGen(...h.slice(3).split("/"));
+  return h ? openJob(h) : openGen("home");
+});

@@ -36,6 +36,19 @@ try {
     if (json) console.log(JSON.stringify({ event: "doctor", checks }));
     else checks.forEach((c) => console.log(`${c.ok ? "OK     " : "MISSING"} ${c.label}${c.ok ? "" : "  -> " + c.fix}`));
     process.exit(checks.every((c) => c.ok) ? 0 : 1);
+  } else if (cmd === "gen") {
+    // AI studio maintenance. Nothing here spends money: generations are made in the web UI with a price check.
+    const { loadCatalog, syncCatalog, acceptLive } = await import("./gen/catalog/catalog.mjs");
+    const { getSecret } = await import("./gen/core/secrets.mjs");
+    if (target === "sync") {
+      const snapshot = rest.includes("--snapshot");
+      await syncCatalog({ falKey: getSecret("fal"), target: snapshot ? "snapshot" : "live", log: (m) => console.log(m) });
+      console.log(snapshot ? "Snapshot updated (commit studio/gen/catalog/snapshot.json)." : "Live schemas/prices saved to studio-data/cache/live-models.json.");
+    } else if (target === "accept") {
+      const ids = rest[0] === "all" ? loadCatalog().models.filter((m) => m.priceStale).map((m) => m.id) : rest.filter((x) => !x.startsWith("--"));
+      console.log(`Accepted: ${acceptLive(ids).join(", ") || "nothing"}. Update the rates in studio/gen/catalog/models.json if the price itself changed.`);
+    }
+    for (const m of loadCatalog().models) console.log(`${m.available ? "OK     " : m.priceStale ? "PRICE? " : "OFF    "} ${m.id.padEnd(24)} ${m.endpoint}${m.problem ? `  -> ${m.problem}` : ""}`);
   } else if (cmd === "validate") {
     const dir = jobDirOf(target);
     const r = loadJob(dir);

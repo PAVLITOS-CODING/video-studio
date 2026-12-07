@@ -48,3 +48,6 @@ dist/
 
 # Craft Anything (dev tool, downloaded release)
 tools/craft-anything/
+
+# --- AI studio data (creations, ledgers, encrypted keys) and its node modules ---
+studio-data/

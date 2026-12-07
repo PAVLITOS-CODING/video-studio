@@ -1,0 +1,10 @@
+{
+  "name": "xflow-studio-engine",
+  "private": true,
+  "type": "module",
+  "description": "Generative engine and Claude Creative Director for xFlow Studio",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@fal-ai/client": "^1.11.0"
+  }
+}

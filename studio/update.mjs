@@ -22,7 +22,7 @@ if (fs.existsSync(path.join(ROOT, ".git")) && which("git")) {
 }
 
 const stampFile = path.join(ROOT, "tools", ".deps-hash");
-const now = JSON.stringify({ npm: hash(path.join(REMOTION_DIR, "package-lock.json")), tts: hash(path.join(ROOT, "requirements-tts.txt")) });
+const now = JSON.stringify({ npm: hash(path.join(REMOTION_DIR, "package-lock.json")), gen: hash(path.join(ROOT, "studio", "package-lock.json")), tts: hash(path.join(ROOT, "requirements-tts.txt")) });
 const before = fs.existsSync(stampFile) ? fs.readFileSync(stampFile, "utf8") : "";
 if (before && before !== now) {
   const was = JSON.parse(before);
@@ -30,6 +30,10 @@ if (before && before !== now) {
   if (was.npm !== is.npm) {
     console.log("Updating the video engine...");
     sh("npm", ["ci", "--no-audit", "--no-fund"], REMOTION_DIR);
+  }
+  if (was.gen !== is.gen) {
+    console.log("Updating the AI studio packages...");
+    sh("npm", ["ci", "--no-audit", "--no-fund"], path.join(ROOT, "studio"));
   }
   if (was.tts !== is.tts && fs.existsSync(TTS_PY)) {
     console.log("Updating the voice engine...");
