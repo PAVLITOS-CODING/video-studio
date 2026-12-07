@@ -267,3 +267,10 @@ input[type=range] { accent-color: var(--azure); }
 
 .g-shape { grid-column: 1 / -1; color: var(--warn, #e0a84a); margin: 0; }
 .g-shape:empty { display: none; }
+
+/* Google Flow connection panel */
+.g-flow { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.g-flow > div:first-child { flex: 1 1 320px; min-width: 0; }
+.g-flow .hint { margin: 4px 0 0; }
+.g-flowcard { padding: 14px 18px; margin-bottom: 18px; }
+.g-flowcard:empty { display: none; }

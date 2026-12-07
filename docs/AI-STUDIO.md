@@ -64,7 +64,7 @@ Rules enforced in code (`studio/gen/engine.mjs`, tests in `studio/gen/test/`):
 | `studio/gen/post.mjs` | local post-production recipes and multi-clip composition (non-destructive) |
 | `studio/gen/api.mjs` | HTTP routes `/api/gen/*`, `/gen-files/*`, `/gen-comp/*` |
 | `studio/ui/public/gen.js`, `gen.css` | the AI studio pages (Home, Create Video, Create Image, AI Director, Camera & Effects, My Creations, Video Editor, Usage & Costs, Settings & Integrations) |
-| `studio/gen/test/*.test.mjs` | 27 tests (engine, money rules, post-production, Director with a fake client, HTTP API through the real server, Google Flow against a fake flow-mcp) |
+| `studio/gen/test/*.test.mjs` | 29 tests (engine, money rules, post-production, Director with a fake client, HTTP API through the real server, Google Flow against a fake flow-mcp) |
 
 Adding a provider (e.g. a future Higgsfield API or a direct vendor API) = one file in `providers/` with the same methods (`ready, uploadFile, submit, status, result, cancel, billing, balance, download`) + catalog entries with `provider: "<id>"`. Nothing else knows provider details.
 
@@ -107,7 +107,8 @@ In the app, with neither Google Flow nor a fal key every generation is a **test 
 
 ## 8. Known limits
 
-- Google Flow needs flow-mcp installed and signed in (`npm run login` in `~/flow-mcp`) **and a project open** in its Chrome window. flow-mcp paces generations (one at a time, 25–70 s pauses), so a Flow clip can take minutes. Settings → "Check Flow" shows what is missing and the credits left.
+- Google Flow needs flow-mcp installed (`~/flow-mcp`) and Google Chrome. The studio handles the rest (`providers/flow-window.mjs`): it starts flow-mcp's Chrome window itself **off-screen** (still a normal window to Flow, with Chrome's background throttling switched off), re-opens the studio's own Flow project (remembered in `studio-data/cache/flow-project.json`, created once as "xFlow Studio" if there is none) and hides the window again. The person signs in to Google **once** from the Google Flow panel (Home or Settings → "Sign in to Google Flow"), which shows the window only for that. `FLOW_STUDIO_WINDOW=off` leaves the window alone. flow-mcp paces generations (one at a time, 25–70 s pauses), so a Flow clip can take minutes.
+- Chrome remembers the off-screen position: if flow-mcp is later started without the studio (`npm run login`, Claude Code), its window may open off-screen too. "Show Flow window" in the panel brings it back.
 
 - Estimates for "draft" modes and some add-ons are marked approximate; the confirmed charge is the truth.
 - Confirmed charges need a fal key allowed to read billing; otherwise the studio shows estimates only (and says why).

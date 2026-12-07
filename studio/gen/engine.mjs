@@ -327,6 +327,7 @@ async function submitJob(job) {
   }
   let input;
   try {
+    if (provider.prepare) await provider.prepare(); // e.g. Google Flow: start its window, open the project; sends nothing
     const withUrls = await resolveFiles(provider, job.request);
     input = buildInput(model.profile, withUrls);
   } catch (e) {

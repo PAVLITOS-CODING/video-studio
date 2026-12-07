@@ -22,11 +22,12 @@ fs.mkdirSync(OUT, { recursive: true });
 process.env.STUDIO_DATA_DIR = path.join(TMP, "data");
 process.env.FLOW_MCP_DIR = FLOW_DIR;
 process.env.FLOW_MCP_HOME = FLOW_HOME;
+process.env.FLOW_STUDIO_WINDOW = "off"; // never start or move a real Chrome window in tests
 delete process.env.FAL_KEY;
 delete process.env.ANTHROPIC_API_KEY;
 
 // ---------------------------------------------------------------- fake flow-mcp owner
-const fake = { jobs: new Map(), scenes: [], badToken: 0, n: 0 };
+const fake = { jobs: new Map(), scenes: [], badToken: 0, n: 0, newProjects: 0, flow: { url: "https://flow.google.com/project/test", signedIn: true, inProject: true } };
 const ff = (args, file) => assert.equal(spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...args, file]).status, 0, "ffmpeg is needed for the tests");
 const server = http.createServer((req, res) => {
   const reply = (code, body) => {
@@ -60,7 +61,12 @@ const server = http.createServer((req, res) => {
           Object.assign(j, { status: "done", files: [file], credits: j.scene.type === "image" ? 0 : Math.min(j.scene.max_credits, 12) });
         }
       }
-      return reply(200, { pacing: "next generation in 30 s", jobs: [...fake.jobs.values()].map(({ scene, polls, ...v }) => ({ ...v, prompt: scene.prompt })) });
+      return reply(200, { flow: fake.flow, pacing: "next generation in 30 s", jobs: [...fake.jobs.values()].map(({ scene, polls, ...v }) => ({ ...v, prompt: scene.prompt })) });
+    }
+    if (method === "new_project") {
+      fake.newProjects++;
+      fake.flow = { url: "https://flow.google.com/project/new", signedIn: true, inProject: true };
+      return reply(200, { project: args.title });
     }
     if (method === "cancel") {
       const j = fake.jobs.get(args.job_id);
@@ -186,4 +192,25 @@ test("a square photo in a 16:9 clip is flagged before approval and stops auto-ap
   assert.deepEqual(shapeWarnings([{ role: "start", w: 1920, h: 1080 }], "16:9"), [], "a 16:9 photo is fine");
   assert.deepEqual(shapeWarnings([{ role: "start", w: 1080, h: 1920 }], "9:16"), []);
   assert.match(shapeWarnings([{ role: "start", w: 1080, h: 1920 }], "16:9", ["16:9", "9:16"])[0], /or choose 9:16/);
+});
+
+test("not signed in to Flow: the job fails as 'not sent', nothing reaches Flow", async () => {
+  const before = fake.scenes.length;
+  fake.flow = { url: "https://flow.google.com/about", signedIn: false, inProject: false };
+  const q = engine.createQuote({ modelId: "flow-nanobanana-t2i", request: { prompt: "signed out" } });
+  const [job] = engine.approveQuote(q.id);
+  const done = await waitFor(job.id, ["failed", "needs_check", "completed"]);
+  assert.equal(done.status, "failed");
+  assert.match(done.error, /Sign in to Google Flow once/);
+  assert.equal(fake.scenes.length, before);
+  fake.flow = { url: "https://flow.google.com/project/test", signedIn: true, inProject: true };
+});
+
+test("signed in but no project open: the studio opens one itself before sending", async () => {
+  fake.flow = { url: "https://flow.google.com/", signedIn: true, inProject: false };
+  const q = engine.createQuote({ modelId: "flow-nanobanana-t2i", request: { prompt: "no project yet" } });
+  const [job] = engine.approveQuote(q.id);
+  const done = await waitFor(job.id, ["failed", "needs_check", "completed"]);
+  assert.equal(done.status, "completed", done.error);
+  assert.equal(fake.newProjects, 1);
 });

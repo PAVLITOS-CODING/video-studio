@@ -14,6 +14,8 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { ProviderError } from "./fal.mjs";
+import { dirs, readJson, writeJson } from "../core/store.mjs";
+import * as win from "./flow-window.mjs";
 
 const FLOW_DIR = () => process.env.FLOW_MCP_DIR ?? path.join(os.homedir(), "flow-mcp");
 const FLOW_HOME = () => process.env.FLOW_MCP_HOME ?? path.join(os.homedir(), ".flow-mcp");
@@ -82,6 +84,81 @@ function sceneFrom(endpoint, input, job) {
   return scene;
 }
 
+// The studio keeps the Flow window to itself: started off-screen, returned to the studio's own Flow project, shown only
+// for the one-time Google sign-in. FLOW_STUDIO_WINDOW=off leaves the window alone (tests, or someone who wants to watch).
+const manageWindow = () => process.env.FLOW_STUDIO_WINDOW !== "off";
+const PROJECT_FILE = () => path.join(dirs.cache, "flow-project.json");
+const SIGN_IN = "Sign in to Google Flow once: AI Studio → Settings → Google Flow → Sign in.";
+let preparing = null;
+
+/** Flow's state as flow-mcp sees it (fast: no account panel). */
+async function flowState() {
+  const r = await api("status", { detailed: false }, { timeout: 45000 });
+  return { ...(r.flow ?? { signedIn: true, inProject: true }), queue: (r.jobs ?? []).filter((j) => ["queued", "running"].includes(j.status)).length, pacing: r.pacing ?? null };
+}
+
+/**
+ * Makes Flow ready to generate without the person touching it: Chrome running (off-screen), flow-mcp running,
+ * signed in, and inside the studio's project (re-opened, or created once as "xFlow Studio").
+ * Throws a ProviderError with accepted:false (nothing was sent) when the person has to sign in.
+ */
+async function prepare() {
+  preparing ??= (async () => {
+    if (manageWindow()) await win.ensureChrome();
+    await ensureOwner();
+    let st = await flowState();
+    if (!st.signedIn) throw new ProviderError(SIGN_IN, { accepted: false });
+    if (!st.inProject && !st.queue) {
+      const saved = readJson(PROJECT_FILE(), null)?.url;
+      if (saved && manageWindow()) {
+        await win.openUrl(saved);
+        for (let i = 0; i < 15 && !st.inProject; i++) {
+          await new Promise((res) => setTimeout(res, 1000));
+          st = await flowState();
+        }
+      }
+      if (!st.inProject) {
+        await api("new_project", { title: "xFlow Studio" }, { timeout: 90000 });
+        st = await flowState();
+      }
+      if (!st.inProject) throw new ProviderError("Could not open a Flow project. Use Settings → Google Flow → Show Flow window and open one.", { accepted: false });
+    }
+    if (st.inProject && st.url) writeJson(PROJECT_FILE(), { url: st.url, at: Date.now() });
+    if (manageWindow()) await win.hideWindow().catch(() => {});
+    return st;
+  })().finally(() => (preparing = null));
+  return preparing;
+}
+
+/** For the studio's Google Flow panel. Never starts anything unless asked (connect / signIn). */
+export const flowConnection = {
+  async status() {
+    if (!installed()) return { installed: false, reason: "flow-mcp is not installed in your user folder (~/flow-mcp)." };
+    const window = manageWindow() ? await win.windowInfo().catch(() => ({ running: false })) : { running: null };
+    if (!(await health())) return { installed: true, running: false, window, project: readJson(PROJECT_FILE(), null) };
+    const st = await flowState().catch((e) => ({ error: e.message }));
+    return { installed: true, running: true, window, ...st, project: readJson(PROJECT_FILE(), null) };
+  },
+  /** Starts everything hidden and opens the studio's project; reports "needs sign-in" instead of failing. */
+  async connect() {
+    try {
+      await prepare();
+    } catch (e) {
+      if (e.message !== SIGN_IN) throw e;
+    }
+    return this.status();
+  },
+  /** Shows the Flow window on Google's sign-in (or Flow's start page); the panel calls connect() once signed in. */
+  async signIn() {
+    if (manageWindow()) await win.ensureChrome();
+    await ensureOwner();
+    await win.showWindow(win.FLOW_URL);
+    return this.status();
+  },
+  show: () => win.showWindow(),
+  hide: () => win.hideWindow(),
+};
+
 export const flow = {
   id: "flow",
   label: "Google Flow (your subscription)",
@@ -97,6 +174,9 @@ export const flow = {
   async uploadFile(file) {
     return path.resolve(file);
   },
+
+  /** Called by the engine before "submitting": a failure here means nothing was sent. */
+  prepare: () => prepare(),
 
   async submit({ endpoint, input, job }) {
     await ensureOwner();
@@ -145,11 +225,15 @@ export const flow = {
   },
 
   async balance() {
-    if (!(await health())) return { available: false, reason: "flow-mcp is not running. It starts when you generate, or open 'Flow Studio.cmd'." };
+    try {
+      await prepare();
+    } catch (e) {
+      return { available: false, reason: e.message };
+    }
     const r = await api("status", { detailed: true }, { timeout: 45000 });
     const f = r.flow ?? {};
-    if (!f.signedIn) return { available: false, reason: "Not signed in to Flow. Run 'npm run login' in the flow-mcp folder." };
-    if (!f.inProject) return { available: false, reason: "Open (or create) a project in the Flow Chrome window.", plan: f.plan ?? null };
+    if (!f.signedIn) return { available: false, reason: SIGN_IN };
+    if (!f.inProject) return { available: false, reason: "No Flow project is open.", plan: f.plan ?? null };
     return { available: true, amount: f.credits_remaining ?? null, currency: "credits", plan: f.plan ?? null };
   },
 

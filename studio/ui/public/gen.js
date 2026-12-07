@@ -222,6 +222,7 @@ async function pageHome() {
       <div class="actions"><button class="btn big" data-nav="video">${ico("video")} Create a video</button><button class="btn ghost big" data-nav="director">${ico("director")} Ask the AI Director</button></div></div>
       <div class="g-hero-orb"><div class="orb"><i></i></div></div>
     </section>
+    <div class="card g-flowcard" id="flowpanel"></div>
     <div class="g-quick">
       <a class="g-q" data-nav="video" data-arg="image-to-video">${ico("video", 22)}<b>Product to video</b><span>Animate your product photo</span></a>
       <a class="g-q" data-nav="video" data-arg="text-to-video">${ico("wand", 22)}<b>Text to video</b><span>A clip from a description</span></a>
@@ -238,6 +239,67 @@ async function pageHome() {
       <div class="card"><h3>Recent creations</h3>${jobs.length ? `<div class="g-grid small">${jobs.slice(0, 6).map(card).join("")}</div>` : `<p class="hint">Nothing yet. Your clips will appear here.</p>`}</div>
     </div>`;
   wireCards();
+  flowPanel($("#flowpanel"), { compact: true });
+}
+
+// ------------------------------------------------------------------ Google Flow connection panel
+// The Flow window stays hidden: the studio starts it, keeps it in its own project and shows it only for the one-time
+// Google sign-in. This panel is the only place the person deals with Flow.
+async function flowPanel(el, { compact = false } = {}) {
+  if (!el || B.settings.providers.flow?.enabled === false) return el && (el.innerHTML = "");
+  const draw = (st, note = "") => {
+    if (!el.isConnected) return;
+    const credits = st.credits !== undefined ? ` · <b>${amount(st.credits, "credits")}</b> left` : "";
+    let state, body, buttons = "";
+    if (!st.installed) {
+      state = `<span class="g-status muted">not set up</span>`;
+      body = esc(st.reason ?? "flow-mcp is not installed.");
+    } else if (st.running && st.signedIn === false) {
+      state = `<span class="g-status warn">sign-in needed</span>`;
+      body = "Sign in to your Google account once. A Chrome window opens for it and hides itself when you are done.";
+      buttons = `<button class="btn small" data-flow="signin">${ico("key", 15)} Sign in to Google Flow</button>`;
+    } else if (st.running && st.signedIn) {
+      state = `<span class="g-status ok">connected</span>`;
+      body = `Runs hidden in the background${st.inProject ? " in your xFlow Studio project" : ""}${st.queue ? ` · ${st.queue} in Flow's queue${st.pacing ? ` (${esc(st.pacing)})` : ""}` : ""}${credits}.`;
+      buttons = `<button class="btn ghost small" data-flow="credits">${ico("coins", 15)} Credits left</button>${st.window?.onScreen ? `<button class="btn ghost small" data-flow="hide">Hide Flow window</button>` : `<button class="btn ghost small" data-flow="show">Show Flow window</button>`}`;
+    } else {
+      state = `<span class="g-status ok">ready</span>`;
+      body = "Starts by itself, hidden, when you generate. Nothing to open.";
+      buttons = `<button class="btn ghost small" data-flow="connect">Connect now</button>`;
+    }
+    el.innerHTML = `<div class="g-flow ${compact ? "compact" : ""}"><div><b>Google Flow</b> ${state}<p class="hint">${body}${note ? `<br>${note}` : ""}</p></div><div class="g-keyrow">${buttons}</div></div>`;
+    $$("[data-flow]", el).forEach((b) => (b.onclick = guard(async () => act(b.dataset.flow))));
+  };
+  let polling = false;
+  const act = async (what) => {
+    if (what === "credits") {
+      draw(await call("/api/gen/flow"), "Reading your credits (a few seconds)…");
+      const b = await call("/api/gen/balance?provider=flow");
+      return draw({ ...(await call("/api/gen/flow")), ...(b.available ? { credits: b.amount } : {}) }, b.available ? "" : esc(b.reason));
+    }
+    draw({ installed: true }, what === "connect" ? "Starting Flow in the background (up to a minute)…" : "");
+    const st = await call(`/api/gen/flow/${what}`, {});
+    draw(st, what === "signin" ? "Sign in in the Chrome window that opened. This panel notices when you are done." : "");
+    if (what === "signin" && !polling) {
+      polling = true;
+      while (el.isConnected) {
+        await new Promise((res) => setTimeout(res, 3000));
+        const now = await call("/api/gen/flow").catch(() => null);
+        if (now?.signedIn) {
+          draw(now, "Signed in. Opening your xFlow Studio project and hiding the window…");
+          draw(await call("/api/gen/flow/connect", {}), `${ico("check", 14)} Done. From now on Flow runs hidden; you only use xFlow.`);
+          break;
+        }
+      }
+      polling = false;
+    }
+  };
+  draw({ installed: true }, "Checking…");
+  try {
+    draw(await call("/api/gen/flow"));
+  } catch (e) {
+    draw({ installed: false, reason: e.message });
+  }
 }
 
 function meter(value, limit, label, cur = "USD") {
@@ -989,8 +1051,8 @@ async function pageSettings() {
     <div class="g-keyrow"><input type="password" id="k-${name}" placeholder="${info.set ? "Replace key…" : "Paste key…"}" autocomplete="off"><button class="btn small" data-save="${name}">Save</button>${info.set ? `<button class="btn ghost small" data-test="${name}">Test</button>${info.from !== "env" ? `<button class="btn ghost small" data-del="${name}">Remove</button>` : ""}` : ""}</div></div>`;
   $app.innerHTML = `<div class="pagehead"><div><h1>Settings & integrations</h1><p class="lead">Keys stay on this PC, encrypted with your Windows account (DPAPI). The browser never receives them.</p></div></div>
     <div class="card"><h3>Integrations</h3>
-      ${(() => { const f = B.providers.find((p) => p.id === "flow") ?? {}; return `<div class="g-key"><div><b>Google Flow (your subscription)</b> ${f.ok ? `<span class="g-status ok">flow-mcp found</span>` : `<span class="g-status muted">not set up</span>`}<p class="hint">Uses the credits of your own Google Flow plan through <b>flow-mcp</b> (installed in your user folder), which drives Flow in its own Chrome window. No key is stored here. ${f.ok ? "" : esc(f.reason ?? "")} Personal use only: automating Flow may be against Google's terms, and a personal subscription cannot power a product for other people (see Commercial use below).</p></div>
-      <div class="g-keyrow"><button class="btn ghost small" id="flowchk">Check Flow</button></div></div>`; })()}
+      <div id="flowpanel"></div>
+      <p class="hint">Google Flow uses the credits of your own Flow plan through <b>flow-mcp</b> (installed in your user folder). No key is stored here. Personal use only: automating Flow may be against Google's terms, and a personal subscription cannot power a product for other people (see Commercial use below).</p>
       ${keyRow("fal", B.secrets.fal, `Generation provider. Create a key at <a href="https://fal.ai/dashboard/keys" target="_blank" rel="noopener">fal.ai/dashboard/keys</a>. For confirmed charges in Usage, the key needs billing read access (the "Admin" / full scope); otherwise the studio shows estimates only.`)}
       ${keyRow("anthropic", B.secrets.anthropic, `AI Director (Claude API, pay per use). Create a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. A Claude Max subscription or Claude Code login cannot be used by an app.`)}
       <div id="keyout"></div></div>
@@ -1038,11 +1100,7 @@ async function pageSettings() {
     await boot(true);
     pageSettings();
   })));
-  $("#flowchk").onclick = guard(async () => {
-    out.innerHTML = `<p class="hint">Asking flow-mcp (it starts if needed; up to a minute)…</p>`;
-    const b = await call("/api/gen/balance?provider=flow");
-    out.innerHTML = b.available === false ? `<div class="banner bad">${esc(b.reason)}</div>` : `<div class="banner">${ico("check", 15)} Flow is ready: <b>${amount(b.amount, "credits")}</b> left${b.plan ? ` · plan ${esc(b.plan)}` : ""}.</div>`;
-  });
+  flowPanel($("#flowpanel"));
   $$("[data-test]").forEach((b) => (b.onclick = guard(async () => {
     out.innerHTML = `<p class="hint">Testing…</p>`;
     try {

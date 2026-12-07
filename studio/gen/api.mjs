@@ -9,6 +9,7 @@ import { presetLibrary } from "./presets.mjs";
 import { compareModels } from "./pricing.mjs";
 import { spendSummary, claudeSpend, thisMonth, jobCharge, creditCharge, creditSummary } from "./budget.mjs";
 import { listProviders, getProvider } from "./providers/index.mjs";
+import { flowConnection } from "./providers/flow.mjs";
 import * as engine from "./engine.mjs";
 import * as director from "./director.mjs";
 import * as post from "./post.mjs";
@@ -190,6 +191,17 @@ export async function handleGen(req, res, url, { send, readBody, receiveFile, se
     const b = await body();
     if (!String(b.name ?? "").trim()) throw new Error("Give the project a name.");
     return send(res, 200, saveProject({ id: b.id || newId("proj"), name: String(b.name).trim().slice(0, 80), budget: b.budget === "" || b.budget === null || b.budget === undefined ? null : Number(b.budget) })), true;
+  }
+
+  // ---------- Google Flow connection (the window stays hidden; shown only to sign in)
+  if (req.method === "GET" && p === "/api/gen/flow") return send(res, 200, await flowConnection.status()), true;
+  const fm = req.method === "POST" && /^\/api\/gen\/flow\/(connect|signin|show|hide)$/.exec(p);
+  if (fm) {
+    const act = fm[1];
+    if (act === "connect") return send(res, 200, await flowConnection.connect()), true;
+    if (act === "signin") return send(res, 200, await flowConnection.signIn()), true;
+    await flowConnection[act]();
+    return send(res, 200, await flowConnection.status()), true;
   }
 
   // ---------- usage, balance, catalog

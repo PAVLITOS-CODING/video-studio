@@ -8,6 +8,7 @@ Added
 - Settings: "Check Flow" (sign-in, open project, credits left) and a Flow on/off switch. Usage: Flow credits tile, meter and columns.
 - A job flow-mcp forgot after a restart becomes "needs checking" (never resent). 6 new tests with a fake flow-mcp.
 
+- Google Flow without touching Flow: the studio starts Flow's Chrome window off-screen, re-opens its own project (or creates "xFlow Studio" once) and shows the window only for a one-time Google sign-in. New Google Flow panel on Home and in Settings (status, credits left, sign in, show/hide window). A missing sign-in fails a job as "not sent" before anything reaches Flow.
 - Photo-shape check: a start/end photo whose shape differs from the clip (e.g. a square still in a 16:9 clip) is flagged in the playground and the price check, and never auto-approved, because the model crops it.
 
 Fixed
