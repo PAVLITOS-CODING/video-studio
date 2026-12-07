@@ -1,6 +1,6 @@
 # Remotion: behaviour study (clean room)
 
-Status: **Phase 1 started** (2026-12-07). Sections A–G below are an index of what must be studied;
+Status: **Phase 1, P0 scope analyzed** (2026-12-07, M2). Harness and evidence: `research/remotion/README.md`. Sections A–G below are an index of what must be studied;
 each one moves to "Analyzed" only with evidence (a doc reference and/or a reproducible black-box
 experiment under `research/remotion/experiments/`).
 
@@ -68,16 +68,27 @@ mixed by FFmpeg (`makeAudio`). Final colour-range conversion and muxing are FFmp
 
 | Area | Status | First experiment / source |
 |---|---|---|
-| A. Core architecture (compositions, lifecycle, frame/time model, orchestration, concurrency, determinism) | Not analyzed | Docs: fundamentals, `<Composition>`, `calculateMetadata`, renderer API. Exp: render the same frame twice / out of order, compare bytes |
-| B. Animation (interpolate, extrapolation, Easing, spring, random, Sequence/Series/Loop/Freeze, transitions) | Not analyzed | Exp: numeric probes — render a composition that prints values as text/pixels per frame, record tables |
-| C. Graphics (HTML/CSS/SVG/Canvas/WebGL/three, alpha, masks, blend, fonts) | Not analyzed | Exp: fixture set per feature, reference PNGs |
-| D. Media (Img, Video/OffthreadVideo seeking, playbackRate, trimming, Audio, preloading, VFR) | Not analyzed | Exp: fixture videos with burned-in frame numbers; verify frame accuracy |
-| E. Render pipeline (headless browser, capture, parallelism, FFmpeg, codecs, progress, cancel, temp files, memory) | Not analyzed | Exp: instrumented renders of the demo at 1080p/4K; process + RAM sampling |
-| F. Developer experience (registration, hooks, CLI, Studio, props, errors) | Not analyzed | Docs + Studio session (Craft Anything / REA clean-room capture, once installed) |
-| G. Ecosystem (all `@remotion/*` packages: purpose, in/out of scope, OSS replacement) | Not analyzed | Docs package list; table of replace / reimplement / out of scope |
+| A. Core architecture (compositions, lifecycle, frame/time model, orchestration, concurrency, determinism) | **Analyzed for P0** → `research/remotion/specs/core-render.md`, `timing.md` | Docs: fundamentals, `<Composition>`, `calculateMetadata`, renderer API. Exp: render the same frame twice / out of order, compare bytes |
+| B. Animation (interpolate, extrapolation, Easing, spring, random, Sequence/Series/Loop/Freeze, transitions) | **Analyzed** except transitions → `animation.md`, `timing.md`, `golden/math-4.0.540.json` | Exp: numeric probes — render a composition that prints values as text/pixels per frame, record tables |
+| C. Graphics (HTML/CSS/SVG/Canvas/WebGL/three, alpha, masks, blend, fonts) | **Partly**: CSS/SVG/WebGL/fonts reference frames; alpha output not yet → `core-render.md`, `media.md` | Exp: fixture set per feature, reference PNGs |
+| D. Media (Img, Video/OffthreadVideo seeking, playbackRate, trimming, Audio, preloading, VFR) | **Partly**: OffthreadVideo frame mapping measured; audio, VFR, errors next → `media.md` | Exp: fixture videos with burned-in frame numbers; verify frame accuracy |
+| E. Render pipeline (headless browser, capture, parallelism, FFmpeg, codecs, progress, cancel, temp files, memory) | **Partly**: timings, output format, determinism; cancel/codecs/memory next → `core-render.md` | Exp: instrumented renders of the demo at 1080p/4K; process + RAM sampling |
+| F. Developer experience (registration, hooks, CLI, Studio, props, errors) | **Partly**: registration, props, metadata; Studio behaviour inventory with Craft Anything next | Docs + Studio session (Craft Anything / REA clean-room capture, once installed) |
+| G. Ecosystem (all `@remotion/*` packages: purpose, in/out of scope, OSS replacement) | Not analyzed (M3) | Docs package list; table of replace / reimplement / out of scope |
 
 ## Out-of-scope candidates (to be confirmed by the user)
 
 Cloud rendering (`@remotion/lambda`, `@remotion/cloudrun`), licensing/SaaS packages, paid
 integrations (`@remotion/elevenlabs`, `@remotion/openai-whisper` as API wrappers). Reason: brief §15/§16
 (no mandatory cloud, no SaaS now). They remain listed in the matrix as "Out of scope", not deleted.
+
+## Key findings so far (M2)
+
+- Sequence timing, nesting, negative and fractional `from`, Freeze, Series, Loop: exact per-frame tables (`specs/timing.md`).
+  `useVideoConfig().durationInFrames` inside a Sequence is the Sequence's duration.
+- OffthreadVideo picks source frame `floor(localFrame / compFps × playbackRate × srcFps)` (+ trimBefore), holds the last
+  frame after the end (`specs/media.md`). The docs do not state the fps mapping; this came from the experiment.
+- Default h264 output is full-range `yuvj420p` tagged `bt470bg`; our pipeline's extra FFmpeg pass exists to fix that.
+- Frames are byte-identical across concurrency, order and isolated stills, including WebGL (on this PC).
+- Licence page also prohibits reverse-engineering parts *not provided as source*; we only observe public behaviour.
+  The binding v4 terms page (https://www.remotion.dev/docs/terms-4-0) is still to be read before M4.

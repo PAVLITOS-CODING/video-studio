@@ -51,3 +51,10 @@ tools/craft-anything/
 
 # --- AI studio data (creations, ledgers, encrypted keys) and its node modules ---
 studio-data/
+
+# Remotion study: generated media (manifests and specs stay in git)
+research/remotion/fixtures/public/
+research/remotion/reference/**/frames/
+research/remotion/reference/**/frames-pass2/
+research/remotion/reference/**/*.mp4
+research/remotion/reference/**/*.png
