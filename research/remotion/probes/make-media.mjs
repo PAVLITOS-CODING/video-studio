@@ -42,5 +42,9 @@ if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, "/")}` || proc
   await makeCounter(path.join(pub, "counter30.mp4"), 30, 90);
   await makeCounter(path.join(pub, "counter25.mp4"), 25, 75);
   execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=800x600:rate=1", "-frames:v", "1", path.join(pub, "test-card.png")]);
+  fs.copyFileSync(path.join(pub, "test-card.png"), path.join(pub, "test card #1 Ελλάδα.png"));
+  // pure tones for the audio experiment: 4 s, 48 kHz mono, amplitude 0.5
+  for (const hz of [440, 660, 880])
+    execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", `sine=frequency=${hz}:sample_rate=48000:duration=4`, "-af", "volume=0.5", "-c:a", "pcm_s16le", path.join(pub, `tone${hz}.wav`)]);
   for (const f of fs.readdirSync(pub)) console.log(f, fs.statSync(path.join(pub, f)).size);
 }

@@ -44,7 +44,33 @@ Rules derived:
 - AC-TIME-3: same for `useVideoConfig()` inside nested Sequences (duration = innermost Sequence's duration; open question
   for nested-with-infinite-duration: to probe in EXP-TIME-02).
 
-## Not yet probed (EXP-TIME-02, next)
-`premountFor` / default premount (`Config.setDefaultPremountInSeconds(2)` is set in our app), `Sequence` `layout` default
-(absolute fill) vs `layout="none"` box, `name`/`showInTimeline` (Studio only), Loop `times`, Series negative offset,
-`useVideoConfig()` inside Loop/Series.
+## EXP-TIME-02 (M3): Loop, Series overlap, Sequence trim/rate/size/freeze, premount
+Evidence: fixture `FxTiming2` (`fixtures/Timing2.tsx`, 320×240, 30 fps, 45 frames). Instead of barcodes it uses the
+`Probe` side channel (`fixtures/Probe.tsx`): each mounted probe logs absolute frame, local frame, `useVideoConfig()`
+duration/width/height; collected through `renderFrames({ onBrowserLog })` into
+`reference/4.0.540/manifest-m3.json → experiments.timing2.probes`.
+
+| Label | Setup | Observed |
+|---|---|---|
+| loop7x2 | `Loop durationInFrames=7 times=2` | mounted 0…13 only; local = f mod 7; `durationInFrames` inside = 7 |
+| loopIter | `Loop.useLoop()` in `Loop durationInFrames=7` | iteration = floor(f / 7) (0…6 over 45 frames) |
+| serA / serB | Series A 10 f, B 10 f `offset=-3` | A 0…9; **B 7…16** (starts 3 frames early, overlaps A on 7…9), local restarts at 0 |
+| seqTrim | `Sequence from=10 dur=10 trimBefore=5` | mounted 10…19 (duration counts from mount), local = f − 10 + 5 (5…14) |
+| seqRate2 | `Sequence from=10 dur=20 playbackRate=2` | mounted 10…19 (occupies 20 / 2 frames), local = (f − 10) × 2 |
+| seqSize | `Sequence width=200 height=100` | `useVideoConfig()` inside reports 200×100; duration 45 (comp) |
+| premount | `Sequence from=30 premountFor=10` | mounted 30…44 only: **premounting has no effect during rendering** (matches docs) |
+| nestInf | `Sequence from=5 dur=20` › `Sequence from=2` (no duration) | mounted 7…24 (clipped by parent); `durationInFrames` inside = **18** = parent's remaining frames (20 − 2) |
+| freezeAbs | `Freeze frame=3` inside `Sequence from=20 dur=10` | local 3 on 20…29; mounted only in the Sequence window |
+| seqFreezeProp | `Sequence from=10 dur=10 freeze=4` | local 4 on 10…19 |
+
+Additional rules derived:
+5. Child local frame = (f − from_abs) × playbackRate + trimBefore; occupied length = durationInFrames / playbackRate.
+6. `useVideoConfig().durationInFrames` = the innermost *finite* window, clipped by ancestors (nestInf: 18).
+7. `useVideoConfig()` width/height come from the nearest Sequence that sets them.
+8. Series offset shifts the item and every later item; negative offsets overlap.
+
+AC-TIME-4: our engine reproduces every probe table in `experiments.timing2` exactly.
+
+## Still open
+Sequence `layout` default box geometry (pixel check), `loop` prop on Sequence, nested playbackRate multiplication,
+Loop with `playbackRate`, `hidden`, crop props (not used by our app; P2).

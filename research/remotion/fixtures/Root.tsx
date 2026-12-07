@@ -5,6 +5,10 @@ import { VisualFixture } from "./Visual";
 import { MediaFixture } from "./Media";
 import { ThreeFixture } from "./Three";
 import { FrameCode } from "./FrameCode";
+import { Timing2Fixture } from "./Timing2";
+import { TransitionsFixture, TRANSITIONS_TOTAL } from "./Transitions";
+import { AlphaFixture, AudioFixture, Media2Fixture } from "./AudioAlpha";
+import { FailDelay, FailImg, FailThrow } from "./Fail";
 
 // Fixture registry for the black-box study. The same files are meant to run on our own engine later
 // (through its compatibility layer), so they use only the public API.
@@ -39,5 +43,14 @@ export const FixtureRoot: React.FC = () => (
       defaultProps={{ seconds: 2, w: 640, h: 360 } as MetaProps}
       calculateMetadata={({ props }) => ({ durationInFrames: Math.round(props.seconds * 24), width: props.w, height: props.h, fps: 24 })}
     />
+    {/* M3 fixtures */}
+    <Composition id="FxTiming2" component={Timing2Fixture} durationInFrames={45} fps={30} width={320} height={240} />
+    <Composition id="FxTransitions" component={TransitionsFixture} durationInFrames={TRANSITIONS_TOTAL} fps={30} width={640} height={360} />
+    <Composition id="FxAudio" component={AudioFixture} durationInFrames={90} fps={30} width={320} height={180} />
+    <Composition id="FxAlpha" component={AlphaFixture} durationInFrames={10} fps={30} width={320} height={180} />
+    <Composition id="FxMedia2" component={Media2Fixture} durationInFrames={50} fps={30} width={1280} height={800} />
+    <Composition id="FailDelay" component={FailDelay} durationInFrames={10} fps={30} width={160} height={90} />
+    <Composition id="FailThrow" component={FailThrow} durationInFrames={10} fps={30} width={160} height={90} />
+    <Composition id="FailImg" component={FailImg} durationInFrames={10} fps={30} width={160} height={90} />
   </>
 );

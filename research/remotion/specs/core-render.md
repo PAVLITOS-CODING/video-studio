@@ -17,7 +17,7 @@ ffprobe of all fixtures) in `reference/4.0.540/manifest.json`; docs in `remotion
 ## CORE-05 Render barrier
 - `FxThree` opens a `delayRender` handle in state and releases it after WebGL setup; every frame (sequence, second pass,
   isolated stills) contains the rendered cube → the frame capture waited for the handle. Default timeout 30 s (docs).
-- Not yet probed: timeout path, retries, `cancelRender` error surface, handle opened late in a frame (EXP-CORE-02).
+- Timeout and failure paths: see CORE-05b below.
 
 ## CORE-06 Determinism
 | Fixture | Check | Result |
@@ -59,6 +59,74 @@ Docs facts that shape our design: default concurrency = half the threads, max 8;
 Windows** (Remotion uses JPEG/PNG screenshots here); hardware encoding on Windows only with NVIDIA (our UHD 630 Quick Sync
 is not used by Remotion, but works with FFmpeg — measured in the audit).
 
-## Not yet probed (EXP-REND-02)
-Cancellation (`makeCancelSignal`), frameRange / everyNthFrame, other codecs and pixel formats (alpha), progress callback
-cadence, failure modes (crash in a component, missing asset), 1080p and 4K memory with per-process sampling, long renders.
+## EXP-REND-02 (M3) — `probes/render-behaviour.mjs` → `reference/4.0.540/manifest-m3.json`
+
+### CORE-05b Failure modes (EXP-CORE-02, fixtures `Fail.tsx`, 160×90, concurrency 2)
+| Fixture | What happens | Error surface | Time to fail | Output file |
+|---|---|---|---|---|
+| `FailDelay` — `delayRender` never continued, `timeoutInMilliseconds: 3000` | render rejects | message names the handle label (`never-continued`) and says it was not cleared in time | ≈ 2.7–2.8 s | none |
+| `FailThrow` — component throws at frame 5 | render rejects | original message `fixture-error-at-frame-5` propagates (with stack) | ≈ 1.8–2.1 s | none |
+| `FailImg` — `<Img>` on a missing file | render rejects after the image retries | `CancelledError`-style error naming the image URL | ≈ 4.7–4.8 s | none |
+- `FailImg` retries are visible in the browser log: 404 → "retrying again in 1000ms" → 2000ms → … → error (backoff doubles).
+- Reproducible anomaly (2/2 runs): `FailDelay` asked for `timeoutInMilliseconds: 3000` but the error says "not cleared after
+  1000ms" and fails at ≈ 2.7–2.8 s total. Not explained yet → re-test in M4 (handle opened in a frame vs. in state, other
+  timeout values, `timeoutInMilliseconds` on renderMedia) before fixing our contract. Our engine will honour the per-handle
+  timeout exactly.
+- Contract for our engine: any component error, unresolved barrier or failed asset **rejects the whole render** with a
+  message that names the cause (label / original message / URL) and the frame, and **leaves no partial output file**.
+
+### REND-06 Cancellation (`makeCancelSignal`)
+- `cancel()` called at progress ≈ 0.3 of a 60-frame FxVisual render → promise rejected with `renderMedia() got cancelled`;
+  no output file; no leftover temp files. Delay until rejection: **18 ms** (run 1, progress 0.30) and **1 519 ms** (run 2,
+  progress 0.36, PC busy) → cancel waits for in-flight work; latency is not bounded.
+- Contract for our engine: rejects with a distinct cancelled error, cleans up, and does so within 250 ms (we abort
+  in-flight frames and kill the encoder instead of waiting).
+
+### REND-07 Progress (`onProgress`, `onStart`)
+- `onStart` → `{ frameCount: 60, parallelEncoding: true, resolvedConcurrency: 4 }`.
+- 63 `onProgress` events for 60 frames, fields: `renderedFrames`, `encodedFrames`, `renderedDoneIn`, `encodedDoneIn`,
+  `renderEstimatedTime`, `stitchStage`, `progress` (0…1, monotonic). Encoding runs **in parallel** with rendering.
+- Contract: our progress events carry rendered / encoded counts, stage, overall 0…1, monotonic, ≥ one event per frame.
+
+### REND-03 Codecs, pixel formats, options (FxVisual 1280×720, 60 f)
+| Options | Result (ffprobe) |
+|---|---|
+| `h264` defaults | H.264 High, **yuvj420p, range pc, bt470bg**, 2.8 s |
+| `h264`, `crf: 30`, `imageFormat: "png"` | yuv420p, range untagged |
+| `h264`, `colorSpace: "bt709"` | **yuv420p, range tv, bt709** |
+| `frameRange: [10, 19]` | exactly 10 frames |
+| `scale: 0.5` | 640×360 |
+| `h265` | HEVC Main, yuvj420p |
+| `vp8`, `vp9` | yuv420p, range pc, bt470bg |
+| `prores`, `proResProfile: "hq"` | yuv422p10le |
+| `gif`, `everyNthFrame: 3` | 10 fps, 20 frames, bgra palette |
+| `hardwareAcceleration: "if-possible"` | **fails on this PC**: picks `h264_nvenc` ("Could not open encoder before EOF"), no fallback to Quick Sync |
+- Remotion ships its own FFmpeg (n7.1). Our engine uses the system/our own FFmpeg build and **can** use `h264_qsv`
+  (measured in the audit: 300 frames 1080p 2.3 s vs 3.6 s x264).
+
+### GFX-02b Transparency (EXP-GFX-03, `FxAlpha` = semi-transparent red disc + opaque blue square on no background)
+| Output | Alpha found |
+|---|---|
+| `renderStill` / frames as PNG | alpha 128 for the 50 % disc, 255 for the square, 0 elsewhere |
+| `vp9`, `pixelFormat: "yuva420p"`, `imageFormat: "png"` | alpha present (decoded **129** via libvpx-vp9; ffprobe reports `yuv420p` — alpha is in side data) |
+| `prores` 4444, `pixelFormat: "yuva444p10le"` | stream `yuva444p12le`, alpha 129 |
+| `vp9` without those options | no alpha (black background) |
+- Contract: transparent output only when asked (image format png + an alpha pixel format); alpha values within ±1.
+
+### REND-08 Speed and memory (FxVisual, 60 frames, `renderMedia` h264, `scale` from 720p base; process-tree working set)
+| Size / concurrency | Time | fps | Peak browser + ffmpeg | Peak Node | Peak total |
+|---|---|---|---|---|---|
+| 720p, c4 | 2.8 s | 21.6 | 4.4 GB | 0.7 GB | 5.1 GB |
+| 1080p, c2 | 4.1 s | 14.7 | 4.2 GB | 0.1 GB | 4.3 GB |
+| 1080p, c4 | 4.0 s | 15.0 | 4.5 GB | 0.8 GB | 5.3 GB |
+| 1080p, c6 | 3.7 s | 16.1 | 4.8 GB | 0.1 GB | 5.0 GB |
+| 4K, c2 | 11.9 s | 5.1 | 5.8 GB | 0.1 GB | 6.0 GB |
+| 4K, c4 | 9.4 s | 6.4 | 6.2 GB | 0.1 GB | 6.4 GB |
+- Working set includes shared pages of the browser processes, so it over-states real use; it is still the number that decides
+  whether 16 GB is enough. 1080p barely gains from more than 2 tabs on this 6-core CPU (screenshot + encode bound);
+  4K gains ~25 % from 2 → 4.
+- Targets for our engine (Benchmark Lab, M11): ≥ these fps at the same sizes, peak total ≤ 4 GB at 1080p.
+
+## Still open
+Long renders (10 min+) for memory growth, `delayRender` retries, `cancelRender` from inside a component, audio-only codecs
+(mp3/aac/wav done), `muted`, `enforceAudioTrack`, `x264Preset`, `videoBitrate`, `numberOfGifLoops`, `jpegQuality`.
