@@ -298,7 +298,7 @@ function uploadOne(it) {
       else (it.status = "failed"), (it.error = j.error || `Upload failed (${xhr.status})`);
       resolve();
     };
-    xhr.onerror = () => ((it.status = "failed"), (it.error = "Upload failed."), resolve());
+    xhr.onerror = () => ((it.status = "failed"), (it.error = "Upload failed. Is Video Studio still running?"), resolve());
     xhr.onabort = () => resolve();
     xhr.send(it.file);
   });
@@ -323,7 +323,10 @@ async function addFiles(list) {
       renderTiles();
     }
   } catch (e) {
-    toast(e.message);
+    // usually the studio window was closed: never leave tiles "Waiting…" forever (that also blocks the send button)
+    const msg = e instanceof TypeError ? "Video Studio is not running. Start it again (Start Studio.bat), then remove this file and add it again." : e.message;
+    form.items.filter((x) => x.status === "queued").forEach((x) => ((x.status = "failed"), (x.error = msg)));
+    toast(msg);
   } finally {
     form.uploading = false;
     renderTiles();
