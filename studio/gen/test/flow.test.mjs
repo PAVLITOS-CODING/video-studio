@@ -171,3 +171,19 @@ test("flow-mcp restarted and forgot the job -> needs_check, never resent", async
   await sleep(1500);
   assert.equal(fake.scenes.length, before + 1, "not sent again");
 });
+
+test("a square photo in a 16:9 clip is flagged before approval and stops auto-approve", async () => {
+  const sq = path.join(TMP, "square.png");
+  ff(["-f", "lavfi", "-i", "color=c=0x223344:s=1024x1024", "-frames:v", "1"], sq);
+  const up = engine.registerUpload(sq, "square.png");
+  const q = engine.createQuote({ modelId: "flow-omni12-i2v", request: { prompt: "push-in", startImage: up.id, duration: 4, resolution: "720p", aspectRatio: "16:9" } });
+  assert.equal(q.shapeWarnings.length, 1);
+  assert.match(q.shapeWarnings[0], /start photo is 1:1 but the clip is 16:9.*top and bottom/);
+  assert.throws(() => engine.approveQuote(q.id, { by: "auto" }), /photo shape/);
+  const wide = engine.createQuote({ modelId: "flow-omni12-t2v", request: { prompt: "no photo", duration: 4, resolution: "720p", aspectRatio: "16:9" } });
+  assert.deepEqual(wide.shapeWarnings, []);
+  const { shapeWarnings } = await import("../shape.mjs");
+  assert.deepEqual(shapeWarnings([{ role: "start", w: 1920, h: 1080 }], "16:9"), [], "a 16:9 photo is fine");
+  assert.deepEqual(shapeWarnings([{ role: "start", w: 1080, h: 1920 }], "9:16"), []);
+  assert.match(shapeWarnings([{ role: "start", w: 1080, h: 1920 }], "16:9", ["16:9", "9:16"])[0], /or choose 9:16/);
+});

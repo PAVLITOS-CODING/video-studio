@@ -94,7 +94,6 @@ async function boot(force = false) {
 }
 const models = () => B.catalog;
 const modelById = (id) => B.catalog.find((m) => m.id === id);
-const falReady = () => B.providers.find((p) => p.id === "fal")?.ok;
 const providerReady = (id) => Boolean(B.providers.find((p) => p.id === id)?.ok) && B.settings.providers[id]?.enabled !== false;
 const anyRealReady = () => providerReady("flow") || providerReady("fal");
 const claudeReady = () => B.secrets.anthropic?.set;
@@ -156,6 +155,15 @@ function keyBanner(kind = "fal") {
 }
 function wireNavLinks(root = $app) {
   $$("[data-nav]", root).forEach((a) => (a.onclick = (e) => (e.preventDefault(), go(a.dataset.nav, a.dataset.arg))));
+}
+
+/** Same rule as studio/gen/shape.mjs: a start/end photo whose shape differs from the clip's gets cropped by the model. */
+const arRatio = (ar) => (/^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.test(ar ?? "") ? Number(ar.split(":")[0]) / Number(ar.split(":")[1]) : null);
+function shapeHint(s, m) {
+  const t = m?.kind === "video" ? arRatio(s.aspectRatio) : null;
+  if (!t) return "";
+  const bad = [["start", s.startImage], ["end", s.endImage]].map(([role, id]) => [role, UP[id]]).filter(([, u]) => u?.w && u?.h && Math.abs(Math.log(u.w / u.h / t)) > Math.log(1.12));
+  return bad.map(([role, u]) => `${ico("warn", 14)} The ${role} photo (${u.w}×${u.h}) is not ${esc(s.aspectRatio)}: the model will crop it, so ${u.w / u.h < t ? "the top and bottom" : "the sides"} of the product can be cut off. Use a ${esc(s.aspectRatio)} photo (Create Image makes one).`).join("<br>");
 }
 
 // ------------------------------------------------------------------ uploads
@@ -373,6 +381,7 @@ function renderControls(kind) {
       <label>Duration<select id="duration" ${why(p?.durations?.length, "a duration choice")}>${(p?.durations ?? []).map((d) => `<option ${Number(d) === Number(s.duration) ? "selected" : ""}>${d}</option>`).join("") || "<option>–</option>"}</select></label>
       <label>Resolution<select id="resolution" ${why(p?.resolutions?.length, "a resolution choice")}>${(p?.resolutions ?? []).map((d) => `<option ${d === s.resolution ? "selected" : ""}>${d}</option>`).join("") || "<option>–</option>"}</select></label>
       <label>Aspect ratio<select id="aspect" ${why(p?.aspectRatios?.length, "an aspect ratio choice (it follows the photo)")}>${(p?.aspectRatios ?? []).map((d) => `<option ${d === s.aspectRatio ? "selected" : ""}>${d}</option>`).join("") || "<option>from photo</option>"}</select></label>
+      <p class="hint g-shape" id="shapehint">${shapeHint(s, m)}</p>
       <label>Seed<input type="text" id="seed" value="${esc(s.seed)}" placeholder="random" ${why(sup.seed, "a seed")}></label>
       <label class="g-check"><input type="checkbox" id="audio" ${s.audio ? "checked" : ""} ${why(sup.audio, "generated audio")}> Generate sound</label>
       <label class="g-check"><input type="checkbox" id="hdr" ${s.hdr ? "checked" : ""} ${why(sup.hdr, "HDR")}> HDR (extra cost)</label>
@@ -399,6 +408,8 @@ function renderControls(kind) {
     s.projectId = $("#project").value;
     s.test = $("#test").checked;
     s.productGuard = $("#guard").checked;
+    const sh = $("#shapehint");
+    if (sh) sh.innerHTML = shapeHint(s, m);
   };
   $("#ctl").oninput = read;
   $("#ctl").onchange = read;
@@ -455,7 +466,7 @@ function renderControls(kind) {
     btn.disabled = true;
     try {
       const q = await call("/api/gen/quote", buildSpec(s, m));
-      if (q.budget.ok && q.budget.autoApprovable && !q.duplicates.length && !q.test) {
+      if (q.budget.ok && q.budget.autoApprovable && !q.duplicates.length && !q.shapeWarnings?.length && !q.test) {
         const { jobs } = await call("/api/gen/approve", { quoteId: q.id, auto: true });
         toast(`Started automatically: ${amount(q.estimate.total, q.estimate.currency)} is under your auto-approve limit.`);
         return renderStage(kind, { jobs });
@@ -509,6 +520,7 @@ function renderQuote(kind, q) {
     <details><summary>How the price is calculated</summary><ul class="g-lines">${e.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>${e.notes?.length ? `<p class="hint">${e.notes.map(esc).join("<br>")}</p>` : ""}<p class="hint">Source: <a href="${esc(e.source)}" target="_blank" rel="noopener">${esc(e.source)}</a>. The charge the provider confirms afterwards is shown next to this estimate in Usage & Costs.</p></details>
     ${q.applied.length ? `<h3>Presets</h3><div class="g-chips">${q.applied.map((a) => `<span class="g-chip static">${esc(a.name)} <i class="${a.how === "native" ? "nat" : "pr"}">${a.how === "native" ? "native control" : "in the prompt"}</i></span>`).join("")}</div>` : ""}
     <details><summary>Final prompt sent to the model</summary><p class="g-prompt">${esc(r.prompt ?? "")}</p>${r.negativePrompt ? `<p class="hint">Avoid: ${esc(r.negativePrompt)}</p>` : ""}</details>
+    ${(q.shapeWarnings ?? []).map((w) => `<div class="banner">${ico("warn", 16)} ${esc(w)}</div>`).join("")}
     ${b.warnings.map((w) => `<div class="banner">${ico("warn", 16)} ${esc(w)}</div>`).join("")}
     ${b.blocks.map((w) => `<div class="banner bad">${ico("warn", 16)} ${esc(w)}</div>`).join("")}
     ${q.duplicates.length ? `<div class="banner">${ico("warn", 16)} You already made exactly this ${q.duplicates.length > 1 ? `${q.duplicates.length} times` : "once"} (${ago(q.duplicates[0].createdAt)}). Running it again costs again. <label class="g-check"><input type="checkbox" id="dupok"> Yes, I want to pay for it again</label></div>` : ""}
@@ -589,7 +601,7 @@ function showQuoteModal(q) {
   d.className = "g-modal";
   d.innerHTML = `<div class="card"><h2>${q.duplicates.length ? "Run again" : "Variation"}: ${esc(q.modelName)}</h2>
     <div class="g-total">${q.test ? "Free" : amount(q.estimate.total, q.estimate.currency)}</div><p class="hint">${q.test ? "Free test (mock, not AI)." : `${esc(q.estimate.lines.join(" · "))}`}</p>
-    ${q.budget.blocks.map((w) => `<div class="banner bad">${esc(w)}</div>`).join("")}${q.budget.warnings.map((w) => `<div class="banner">${esc(w)}</div>`).join("")}
+    ${q.budget.blocks.map((w) => `<div class="banner bad">${esc(w)}</div>`).join("")}${q.budget.warnings.map((w) => `<div class="banner">${esc(w)}</div>`).join("")}${(q.shapeWarnings ?? []).map((w) => `<div class="banner">${esc(w)}</div>`).join("")}
     ${q.duplicates.length ? `<div class="banner">Same settings as before: it costs again. <label class="g-check"><input type="checkbox" id="mdup"> I want to pay for it again</label></div>` : ""}
     <div class="actions"><button class="btn" id="mok" ${q.budget.ok ? "" : "disabled"}>${q.test ? "Run free test" : `Generate for ${amount(q.estimate.total, q.estimate.currency)}`}</button><button class="btn ghost" id="mno">Cancel</button></div></div>`;
   document.body.appendChild(d);
@@ -720,7 +732,7 @@ async function pageCreation(id) {
 function flattenSpec(spec) {
   const r = spec.request ?? {};
   const p = spec.presets ?? {};
-  return { prompt: r.prompt ?? "", negativePrompt: r.negativePrompt ?? "", startImage: r.startImage ?? null, endImage: r.endImage ?? null, referenceImages: r.referenceImages ?? [], duration: r.duration ?? null, resolution: r.resolution ?? null, aspectRatio: r.aspectRatio ?? null, audio: Boolean(r.audio), seed: r.seed ?? "", hdr: Boolean(r.hdr), draft: Boolean(r.draft), camera: p.camera ?? "", effects: p.effects ?? [], look: p.look ?? "", productGuard: p.productGuard !== false, projectId: spec.projectId ?? "", test: Boolean(spec.test) || !falReady() };
+  return { prompt: r.prompt ?? "", negativePrompt: r.negativePrompt ?? "", startImage: r.startImage ?? null, endImage: r.endImage ?? null, referenceImages: r.referenceImages ?? [], duration: r.duration ?? null, resolution: r.resolution ?? null, aspectRatio: r.aspectRatio ?? null, audio: Boolean(r.audio), seed: r.seed ?? "", hdr: Boolean(r.hdr), draft: Boolean(r.draft), camera: p.camera ?? "", effects: p.effects ?? [], look: p.look ?? "", productGuard: p.productGuard !== false, projectId: spec.projectId ?? "", test: Boolean(spec.test) || !anyRealReady() };
 }
 
 // ------------------------------------------------------------------ AI Director (Claude API)

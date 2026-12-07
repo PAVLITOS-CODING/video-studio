@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { shapeWarnings } from "./shape.mjs";
 import { dirs, readJson, writeJson, newId, sha256, stableStringify, fileHash, appendLedger, TENANT, getSettings } from "./core/store.mjs";
 import { getModel, loadCatalog } from "./catalog/catalog.mjs";
 import { buildInput } from "./catalog/capabilities.mjs";
@@ -181,6 +182,11 @@ export function createQuote(spec) {
     budget,
     inputHash,
     duplicates,
+    shapeWarnings: shapeWarnings(
+      [["start", request.startImage], ["end", request.endImage]].filter(([, id]) => id && describeUpload(id).kind === "image").map(([role, id]) => ({ role, ...describeUpload(id) })),
+      model.kind === "video" ? request.aspectRatio : null,
+      model.profile.aspectRatios ?? [],
+    ),
     nativeInput: nativePreview,
   };
   const all = loadQuotes();
@@ -200,6 +206,7 @@ export function approveQuote(quoteId, { by = "user", acceptDuplicate = false } =
   // budgets may have changed since the quote (another job finished, settings edited)
   const budget = checkBudget(listJobs(), { perGeneration: q.estimate.perGeneration, total: q.estimate.total, projectId: q.projectId, mock: q.test, currency: q.estimate.currency });
   if (!budget.ok) throw new Error(budget.blocks.join(" "));
+  if (by === "auto" && (q.shapeWarnings ?? []).length) throw new Error("This generation needs your approval (photo shape).");
   if (by === "auto" && !budget.autoApprovable) throw new Error("This generation needs your approval.");
   q.used = true;
   q.usedAt = Date.now();

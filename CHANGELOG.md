@@ -8,6 +8,8 @@ Added
 - Settings: "Check Flow" (sign-in, open project, credits left) and a Flow on/off switch. Usage: Flow credits tile, meter and columns.
 - A job flow-mcp forgot after a restart becomes "needs checking" (never resent). 6 new tests with a fake flow-mcp.
 
+- Photo-shape check: a start/end photo whose shape differs from the clip (e.g. a square still in a 16:9 clip) is flagged in the playground and the price check, and never auto-approved, because the model crops it.
+
 Fixed
 - Auto-approve 0 now always asks, also for a 0-cost run (before, a 0-credit image started without asking).
 

@@ -37,6 +37,7 @@ Rules enforced in code (`studio/gen/engine.mjs`, tests in `studio/gen/test/`):
 | Estimate ≠ charge | `cost.estimated` (our calculation) and `cost.confirmed` (fal billing-events per request id) are stored separately; budgets use the confirmed value once known. |
 | Cancel | "Cancel" asks fal to stop. The UI says a charge is still possible; the outcome is recorded. |
 | Wrong prices | Prices come from the official per-model pricing pages (`llms.txt`), dated in `catalog/models.json`. `gen sync` re-reads them; if a model's pricing text changed, that model is blocked until a person accepts the change. |
+| Photo shape ≠ clip shape | A start or end photo whose shape differs from the clip's aspect ratio (more than 12 %) is cropped by the model: the first real Flow clip, a square still in a 16:9 clip, lost the top of the bottle cap. The playground shows a warning as soon as the photo and ratio are chosen, the price check repeats it, and such a quote is never auto-approved (`studio/gen/shape.mjs`). |
 | Unsupported options | Each model's capability profile is built from its official OpenAPI schema (field names, enums, min/max). Unsupported options are disabled in the UI and refused by the server before any call. |
 | Flow credits | Google Flow runs are priced in **credits**, a separate pot from money: own per-generation limit (default 30), monthly limit (default 1000) and auto-approve limit (default 0 = always ask). The approved estimate is passed to flow-mcp as `max_credits`, so flow-mcp refuses a scene whose live Flow quote is higher. Credits Flow actually took (flow-mcp reads the balance before and after) are stored as the confirmed amount. |
 | flow-mcp restart | flow-mcp keeps its queue in memory. If it restarts, the studio cannot know whether Flow spent credits: the job becomes **needs checking** (look in the Flow project in Chrome), never resent. |
@@ -63,7 +64,7 @@ Rules enforced in code (`studio/gen/engine.mjs`, tests in `studio/gen/test/`):
 | `studio/gen/post.mjs` | local post-production recipes and multi-clip composition (non-destructive) |
 | `studio/gen/api.mjs` | HTTP routes `/api/gen/*`, `/gen-files/*`, `/gen-comp/*` |
 | `studio/ui/public/gen.js`, `gen.css` | the AI studio pages (Home, Create Video, Create Image, AI Director, Camera & Effects, My Creations, Video Editor, Usage & Costs, Settings & Integrations) |
-| `studio/gen/test/*.test.mjs` | 26 tests (engine, money rules, post-production, Director with a fake client, HTTP API through the real server, Google Flow against a fake flow-mcp) |
+| `studio/gen/test/*.test.mjs` | 27 tests (engine, money rules, post-production, Director with a fake client, HTTP API through the real server, Google Flow against a fake flow-mcp) |
 
 Adding a provider (e.g. a future Higgsfield API or a direct vendor API) = one file in `providers/` with the same methods (`ready, uploadFile, submit, status, result, cancel, billing, balance, download`) + catalog entries with `provider: "<id>"`. Nothing else knows provider details.
 
