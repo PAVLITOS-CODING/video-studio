@@ -17,6 +17,12 @@ You describe the video  ->  Claude writes the script (video.json)  ->  the studi
 
 Your videos are saved on this PC in the `jobs` folder. Nothing is uploaded anywhere except your request to Claude.
 
+## Motion design: UI animation loops
+
+In **Make a new video** pick **Motion design** (instead of Story video). One shape morphs through UI states (button, loader, check, player, slider, toggle, tabs, chart, toast...) on the beat of a song, with a cursor, sounds on the beats and a seamless loop, at 60 fps. Optional: the states you want, one accent colour, your own song (otherwise a royalty-free one is made on this PC), the format. You approve the plan (states on the beat grid) and one still per beat before the video is rendered.
+
+**Videos like these:** drop any number of reference .mp4 files into the same box. Each one is measured on this PC (format, pacing, cuts, palette, motion, tempo; cached) and Claude reads its contact sheet; you get a new, original video per reference (or one mix) that moves like it. Nothing of the references is reused (frames, sound, text, logos, layout); recognizable brands are abstracted and listed on the batch page. Command line: `node studio/cli.mjs motion new "what it shows"` and `node studio/cli.mjs motion-batch <folder>`. Details: [studio/MOTION.md](studio/MOTION.md).
+
 ## AI Studio: cinematic clips from a product photo
 
 The side bar's first section is the **AI Studio**. Upload a product photo, describe the shot, choose a model (or let it choose by Economy / Balanced / Max quality) and a camera move or effect. You see the price before anything runs; nothing is paid without your click (or an auto-approve limit you set). Clips are made with **your own Google Flow subscription** (credits, no extra money; needs the separate flow-mcp program, personal use only) or by paid models through **your own fal.ai account**; the optional **AI Director** uses **your own Claude API key** (not the Claude subscription). Add both in **Settings & Integrations**; they are stored encrypted on this PC. Without Flow or a fal key everything runs as a free test with placeholder clips marked "MOCK · not AI". Costs (estimated and confirmed) are in **Usage & Costs**. Details: [docs/AI-STUDIO.md](docs/AI-STUDIO.md). Before selling clips or offering the studio to others: [docs/LEGAL-COMPLIANCE.md](docs/LEGAL-COMPLIANCE.md).
@@ -54,10 +60,12 @@ Claude only writes a ~3,000-token JSON script from `studio/AUTHORING.md` (one sh
 | `studio/py/` | Kokoro voice, and the letter animation engine (`sign_cut.py`, `letters_alive.py`, `letter_characters.py`: OpenCV, all in `tools/tts-venv`) |
 | `video-projects/remotion-studio/src/studio/` | the animated scene components |
 | `studio/examples/demo/video.json` | a script that uses every scene type |
+| `studio/MOTION.md`, `studio/lib/motion/`, `studio/motion/` | motion design: the guide given to Claude, plan validator, HTML checks, Playwright renderer, reference analysis, batch queue, the seek(t) runtime and the Geist font; tests in `studio/test` (`node --test "studio/test/*.test.mjs"`) |
+| `studio/examples/motion-demo/` | the motion-design demo brief and a script that makes three tiny reference videos with FFmpeg |
 
 Try it without the UI: copy `studio/examples/demo` to `jobs/demo`, then `node studio/cli.mjs build jobs/demo`.
 
-Not in git: `jobs/`, `studio-data/` (AI creations, costs, encrypted keys), all videos, `node_modules`, `tools/*-venv`, `tools/models`. Finished videos are rebuilt from scripts or attached to GitHub Releases.
+Not in git: `jobs/`, `studio-data/` (AI creations, costs, encrypted keys, motion references and batches), all videos, `tools/motion/browsers`, `node_modules`, `tools/*-venv`, `tools/models`. Finished videos are rebuilt from scripts or attached to GitHub Releases.
 
 The older AdsInTxt project still lives here (`video-projects/remotion-studio/src/explainer*`); its notes are in `docs/archive/`. `scripts/setup-laptop.ps1` is the old full developer setup (Whisper etc.); regular PCs only need `Install.bat`.
 

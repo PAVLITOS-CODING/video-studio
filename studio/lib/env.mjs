@@ -55,5 +55,21 @@ export function doctor() {
   add("claude", "Claude Code (writes the script)", which("claude"), "Run Install.bat again, then sign in to Claude when asked.");
   const cv = fs.existsSync(TTS_PY) && spawnSync(TTS_PY, ["-I", "-c", "import cv2, numpy"], { windowsHide: true }).status === 0;
   add("animate", "Letter animations (OpenCV)", cv, "Run Install.bat again (it installs the animation tools).");
+  // motion design (studio/MOTION.md)
+  add("ffprobe", "FFprobe (measures reference videos)", which("ffprobe"), "Run Install.bat again (it comes with FFmpeg).");
+  const np = fs.existsSync(TTS_PY) && spawnSync(TTS_PY, ["-I", "-c", "import numpy"], { windowsHide: true }).status === 0;
+  add("numpy", "Beat grid and UI sounds (numpy)", np, "Run Install.bat again (numpy is in requirements-tts.txt).");
+  const mt = path.join(ROOT, "tools", "motion");
+  const lock = (() => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(mt, "chromium.lock.json"), "utf8")).files[process.platform]?.path;
+    } catch {
+      return null;
+    }
+  })();
+  const pw = fs.existsSync(path.join(mt, "node_modules", "playwright-core", "package.json"));
+  const chromium = lock && fs.existsSync(path.join(mt, "browsers", lock));
+  const fallback = fs.existsSync(path.join(REMOTION_DIR, "node_modules", ".remotion", "chrome-headless-shell"));
+  add("playwright", `Motion renderer (Playwright${chromium ? " + Chromium" : fallback ? ", using Remotion's Chrome until Chromium is installed" : ""})`, pw && (chromium || fallback), "Run: node studio/cli.mjs motion-setup (needs the internet once), or Install.bat again.");
   return checks;
 }

@@ -56,9 +56,11 @@ $rem = Join-Path $Root 'video-projects\remotion-studio'
 if (Test-Path "$rem\node_modules\remotion") { Skip 'Remotion packages' }
 else { Push-Location $rem; npm ci --no-audit --no-fund; $code = $LASTEXITCODE; Pop-Location; if ($code) { Fail 'npm ci failed. Check your internet connection and run Install.bat again.' }; Ok 'Remotion packages' }
 Push-Location $rem; npx --yes remotion browser ensure 2>&1 | Select-Object -Last 1; Pop-Location
+# motion design: Playwright + its pinned headless Chromium in tools\motion (Remotion's browser is the fallback)
+& node "$Root\studio\cli.mjs" motion-setup 2>&1 | Select-Object -Last 1
+if ($LASTEXITCODE) { Write-Host '  Motion-design browser not installed (Remotion''s browser is used instead).' -ForegroundColor Yellow } else { Ok 'motion-design browser' }
 $gen = Join-Path $Root 'studio'
-if (Test-Path "$gen
-ode_modules\@fal-ai\client") { Skip 'AI studio packages' }
+if (Test-Path "$gen\node_modules\@fal-ai\client") { Skip 'AI studio packages' }
 else { Push-Location $gen; npm ci --no-audit --no-fund; $code = $LASTEXITCODE; Pop-Location; if ($code) { Fail 'npm ci (AI studio) failed. Check your internet connection and run Install.bat again.' }; Ok 'AI studio packages' }
 
 Say 'Step 4 of 8: voice engine'

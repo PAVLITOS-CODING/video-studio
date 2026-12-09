@@ -1,0 +1,12 @@
+{
+  "note": "Chromium headless shell for the motion renderer, installed once by `node studio/cli.mjs motion-setup` into tools/motion/browsers (not in git). Its executable must match this SHA-256 or it is not used.",
+  "playwright": "1.65.2",
+  "browser": "chromium-headless-shell",
+  "revision": "1255",
+  "files": {
+    "win32": {
+      "path": "chromium_headless_shell-1255/chrome-headless-shell-win64/chrome-headless-shell.exe",
+      "sha256": "b23921f57bcff971495917b208b63df393788525120c6ce23a79c1e3e1583114"
+    }
+  }
+}

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: var(--canvas); }
+  * { box-sizing: border-box; }
+  #stage { position: relative; overflow: hidden; background: var(--canvas); font-family: Geist, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  #camera { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 50% 50%; }
+  #shape { position: absolute; left: 50%; top: 50%; overflow: hidden; }
+  .content { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+  .layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #knob { position: absolute; top: 8px; height: 80px; border-radius: 40px; background: var(--paper); box-shadow: 0 2px 6px rgba(0,0,0,0.12); }
+  .tab { position: absolute; top: 0; height: 96px; width: 181px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 500; }
+  #cursor { position: absolute; left: 0; top: 0; width: 44px; height: 44px; transform-origin: 6px 4px; }
+  svg { display: block; overflow: visible; }
+  .icon path, .icon circle, .icon polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="camera">
+    <div id="shape">
+      <div id="knob"></div>
+      <div class="layer" data-c="button"><div class="content" style="font-size:30px;font-weight:550;color:var(--paper)">Get started</div></div>
+      <div class="layer" data-c="loader"><div class="content"><svg class="icon" width="44" height="44" viewBox="0 0 44 44"><circle id="ring" cx="22" cy="22" r="18" stroke="var(--paper)" stroke-width="4" stroke-dasharray="70 200"/></svg></div></div>
+      <div class="layer" data-c="check"><div class="content"><svg class="icon" width="44" height="44" viewBox="0 0 44 44"><polyline id="tick" points="10,23 19,32 34,13" stroke="var(--paper)" stroke-width="4" stroke-dasharray="40" stroke-dashoffset="40"/></svg></div></div>
+      <div class="layer" data-c="tabs">
+        <div class="tab" style="left:8px">Day</div><div class="tab" style="left:189px">Week</div><div class="tab" style="left:370px">Month</div>
+      </div>
+      <div class="layer" data-c="chart">
+        <div style="position:absolute;left:40px;top:34px;font-size:26px;font-weight:550">Visits this month</div>
+        <div style="position:absolute;left:40px;top:70px;font-size:20px;color:var(--muted)">Example data</div>
+        <svg class="icon" style="position:absolute;left:40px;top:130px" width="560" height="240" viewBox="0 0 560 240">
+          <path d="M0 239.5 H560" stroke="#E4E1DC" stroke-width="2"/>
+          <path id="line" d="M0 200 C60 190 90 150 140 160 S230 90 280 110 S380 40 420 60 S520 30 560 20" stroke="var(--ink)" stroke-width="4" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
+          <circle id="dot" cx="420" cy="60" r="9" fill="var(--paper)" stroke="var(--ink)" stroke-width="4"/>
+        </svg>
+        <div id="tip" style="position:absolute;left:400px;top:96px;padding:10px 16px;border-radius:14px;background:var(--ink);color:var(--paper);font-size:20px;font-weight:550;transform-origin:50% 100%">1,284 visits</div>
+      </div>
+      <div class="layer" data-c="toast"><div class="content" style="gap:16px;font-size:28px;font-weight:550;color:var(--paper)">
+        <svg class="icon" width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" stroke="var(--paper)" stroke-width="2.5"/><polyline points="10,16.5 14.5,21 22,12" stroke="var(--paper)" stroke-width="2.5"/></svg>Saved to library</div></div>
+    </div>
+  </div>
+  <svg id="cursor" viewBox="0 0 44 44"><path d="M6 4 L6 34 L14 26 L20 40 L26 37 L20 24 L32 24 Z" fill="#0B0B0C" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"/></svg>
+</div>
+<script>
+  // one-time setup (not animation): size and palette from the plan
+  const MO = window.MOTION;
+  const P = MO.palette;
+  const stage = M.$("stage");
+  stage.style.width = MO.width + "px";
+  stage.style.height = MO.height + "px";
+  for (const k of ["canvas", "ink", "paper", "muted"]) document.documentElement.style.setProperty("--" + k, P[k]);
+  const S = Object.fromEntries(MO.states.map((s) => [s.id, s]));
+  const at = (ref) => M.time(ref);
+  const layers = [...document.querySelectorAll("[data-c]")];
+
+  // the shape's size in each state (1x pixels) and how far the camera zooms in on it
+  const SIZE = {
+    button: { w: 300, h: 88, r: 44 }, loader: { w: 88, h: 88, r: 44 }, check: { w: 88, h: 88, r: 44 },
+    toggle: { w: 176, h: 96, r: 48 }, tabs: { w: 560, h: 96, r: 48 }, chart: { w: 640, h: 420, r: 40 }, toast: { w: 520, h: 96, r: 48 },
+  };
+  const zoomFor = (s) => s.camera ?? M.clamp((MO.width * 0.5) / Math.max(SIZE[s.component].w, SIZE[s.component].h * 1.5), 1, 2.2);
+
+  window.seek = function (t) {
+    const by = (fn) => MO.states.slice(1).map((s) => [s.t0, fn(s)]);
+
+    // 1. the one shape: size, radius, colour, a small dip while pressed
+    const size = M.tracks(t, SIZE.button, by((s) => SIZE[s.component]), "ui");
+    const bg = M.color(t, P.ink, [
+      [at("button.hover"), "#26262A"], [at("button.click"), P.ink],
+      [S.toggle.t0, "#CFCBC4"], [at("toggle.flip"), P.ink], [S.tabs.t0, "#DEDAD3"],
+      [S.chart.t0, P.paper], [S.toast.t0, P.ink], [S["button-end"].t0, P.ink],
+    ], "ui");
+
+    // 2. the cursor (shape-centred coordinates at 1x), its presses drive every change
+    const presses = ["button.click", "check.click", "toggle.flip", "tabs.tab2", "tabs.tab3", "chart.save", "toast.dismiss"].map((r) => [at(r), at(r) + 0.12]);
+    const home = { x: 70, y: 22 };
+    const cur = M.cursor(t, home, [
+      [at("loader.spin"), { x: 120, y: 110 }],
+      [at("check.success") + 0.25, { x: 8, y: 12 }],
+      [at("toggle.morph") + 0.2, { x: -40, y: 10 }],
+      [at("tabs.morph") + 0.25, { x: 0, y: 12 }],
+      [at("tabs.tab2") + 0.3, { x: 182, y: 12 }],
+      [at("chart.open") + 0.15, { x: 110, y: -10 }],
+      [at("chart.draw"), { x: 100, y: -50 }],
+      [at("toast.toast") + 0.2, { x: 150, y: 14 }],
+      [at("button-end.morph"), home],
+    ], presses);
+    const scale = 1 - 0.035 * cur.press;
+    M.css(M.$("shape"), { width: size.w, height: size.h, borderRadius: size.r, background: bg, transform: `translate(-50%, -50%) scale(${scale.toFixed(4)})` });
+
+    // 3. content swaps with their own exit and enter timing
+    const shown = M.swap(t, MO.states.map((s) => [s.t0, s.component]));
+    for (const el of layers) {
+      const L = shown.find((x) => x.value === el.dataset.c);
+      el.style.cssText = L ? M.layer(L) : "opacity:0";
+    }
+    M.$("ring").style.transform = `rotate(${((t - S.loader.t0) * 540).toFixed(2)}deg)`;
+    M.$("ring").style.transformOrigin = "22px 22px";
+    M.$("tick").style.strokeDashoffset = (40 * (1 - M.spring(t - at("check.success"), "ui"))).toFixed(2);
+
+    // 4. the knob becomes the liquid tab indicator: two edges on two springs
+    const tabX = (i) => [-272 + i * 181.33, -272 + (i + 1) * 181.33];
+    const knob = M.edges(t, [-80, 0], [
+      [at("toggle.flip"), [0, 80]], [S.tabs.t0, tabX(0)], [at("tabs.tab2"), tabX(1)], [at("tabs.tab3"), tabX(2)], [S.toast.t0, [-80, 0]],
+    ]);
+    const knobO = M.track(t, 0, [[S.toggle.t0, 1], [S.chart.t0, 0]], "snap");
+    M.css(M.$("knob"), { left: size.w / 2 + knob.l, width: knob.w, opacity: knobO });
+
+    // 5. the chart draws itself; the tooltip springs up on hover
+    M.$("line").style.strokeDashoffset = (100 * (1 - M.ramp(t, at("chart.draw"), at("chart.draw") + MO.period * 1.2))).toFixed(2);
+    const tip = M.track(t, 0, [[at("chart.hover"), 1], [S.toast.t0, 0]], "snap");
+    M.$("tip").style.opacity = tip.toFixed(4);
+    M.$("tip").style.transform = `translateY(${(8 * (1 - tip)).toFixed(2)}px) scale(${(0.9 + 0.1 * tip).toFixed(4)})`;
+    M.$("dot").style.opacity = tip.toFixed(4);
+
+    // 6. the camera keeps each state filling the frame
+    const zoom = M.track(t, zoomFor(S.button), by(zoomFor), "cam");
+    M.$("camera").style.transform = `scale(${zoom.toFixed(4)})`;
+
+    // the cursor lives outside the camera so it stays the same size; map its 1x position through the zoom
+    const cx = MO.width / 2 + cur.x * zoom;
+    const cy = MO.height / 2 + cur.y * zoom;
+    M.$("cursor").style.transform = `translate(${(cx - 6).toFixed(2)}px, ${(cy - 4).toFixed(2)}px) scale(${(1 - 0.12 * cur.press).toFixed(4)})`;
+  };
+</script>
+</body>
+</html>

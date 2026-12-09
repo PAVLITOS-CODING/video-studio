@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-09: Motion design mode (branch `ai-engine`)
+
+Added
+- Motion design as its own kind of video: `studio/MOTION.md` (the template, plan schema, page contract and originality rule given to Claude), `node studio/cli.mjs motion new|<job>` with the steps beats -> plan -> your OK -> html -> beatcheck -> your OK -> render, and `--approve`, `--change "..."`, `--yes`, `--again`.
+- Beat grid from the song with numpy (`studio/py/beats.py`, calibrated against a click train to within 10 ms), a royalty-free song and UI sounds synthesized on the PC (`studio/py/motion_audio.py`); sounds land on their events.
+- Plan validator with exact errors (every beat has an action, the loop closes, formats and palettes); placing the plan on measured beats.
+- One-file animation pages with a `window.seek(t)` contract and a runtime of closed-form springs (`studio/motion/runtime.js`: morphs, liquid two-edge indicators, content swaps, cursor) that loops seamlessly, plus a static check (no CSS transitions/animations, timers, requestAnimationFrame, Date, Math.random, will-change, network).
+- Beat check: one still per beat, a pixel loop check (first frame = last frame) and a determinism check. Render: Playwright with a pinned, checksummed Chromium in `tools/motion` (`node studio/cli.mjs motion-setup`, falls back to Remotion's browser), 4 subframes blended for motion blur, 60 fps, music and sounds muxed, a new file name per version.
+- Reference videos: bulk upload or `node studio/cli.mjs motion-batch <folder>` (resumable queue, 1-2 at a time, CPU only). Analysis cached per file in `studio-data/references/<sha1>/` (ffprobe, cuts, motion energy, keyframes and contact sheet, palette, tempo, optional speech pace); Claude reads the contact sheet into a style brief; "one per reference" or "mix"; `summary.html` per batch with reference vs result and abstracted brands.
+- Web UI: "Motion design" next to "Story video" in the create box (states, colours, song or royalty-free, format, reference videos), the plan on the beat grid, the beat stills, approve or type a change, batch page with per-reference progress.
+- `doctor` checks Playwright + Chromium, numpy and ffprobe. Install.bat sets up the motion browser. Claude Code skill `.claude/skills/motion-design`. Demo in `studio/examples/motion-demo`. Tests in `studio/test`.
+
+Fixed
+- Install.bat re-installed the AI studio packages on every run (a line break inside the path it checks).
+
 ## 2026-12-07: Google Flow provider (branch `ai-engine`)
 
 Added

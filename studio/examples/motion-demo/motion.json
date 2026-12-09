@@ -1,0 +1,12 @@
+{
+  "kind": "motion",
+  "about": "Dribbble-level UI motion loop: one black-and-white shape morphs through a small app's controls, driven by a cursor, on a light warm-gray canvas.",
+  "states": ["button", "loader", "check", "dynamic island", "music player (play/pause morph)", "progress bar scrub", "volume slider (stretches past max)", "toggle", "liquid tab indicator", "chart that draws itself with a hover tooltip", "command palette (type to filter, enter)", "toast", "button"],
+  "accent": null,
+  "format": "1:1",
+  "bars": 7,
+  "bpm": 120,
+  "mood": "bright",
+  "song": null,
+  "notes": "This is the guide's default example. All copy is neutral and invented (e.g. \"Get started\", \"Track 01\"); chart data is labelled as example data."
+}

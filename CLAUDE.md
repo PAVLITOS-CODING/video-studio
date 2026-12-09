@@ -12,6 +12,10 @@ A photo of a sign/logo whose letters should come alive: use an `animate` scene (
 Cut-outs use the free ONNX models ISNet (objects) and Real-ESRGAN (upscales photos under 1400 px), downloaded once into `tools/models/vision/` by `studio/py/vision_models.py` (checksummed; OpenCV fallback if offline). Optional finishing through xFlow: `"finish"` in video.json or `node studio/cli.mjs finish` (`studio/lib/finish.mjs`).
 Most people use the web UI instead: `Start Studio.bat` (or `node studio/ui/server.mjs --open`), which does the same steps.
 
+## If asked for motion design
+If asked for motion design, UI animation, morphing-UI videos, or videos like these reference .mp4 files: read studio/MOTION.md and use `node studio/cli.mjs motion` / `motion-batch`. Do not write React/TSX and do not use video.json for this.
+Code: `studio/lib/motion/` (plan, htmlcheck, render, reference, batch, pipeline), runtime `studio/motion/runtime.js`, beat grid `studio/py/beats.py`, sounds/song `studio/py/motion_audio.py`, UI `studio/ui/public/motion.js`. Chromium for rendering lives in `tools/motion/` (`node studio/cli.mjs motion-setup`). Tests: `node --test "studio/test/*.test.mjs"`.
+
 ## AI Studio (paid cinematic clips)
 Engine in `studio/gen/` (map: `docs/AI-STUDIO.md`), pages in `studio/ui/public/gen.js`. Providers: Google Flow via the local flow-mcp (`providers/flow.mjs`, credits of the user's own subscription, personal use only), fal.ai (money), mock. Rules: no paid generation (money or Flow credits) without an approved quote; never resend a submit whose answer was lost; never show mock output as real; keys only via `studio/gen/core/secrets.mjs` (never in the browser, repo or installer); the AI Director uses the Claude API key, never `claude -p`. Check with `node --test "studio/gen/test/*.test.mjs"`. Legal blockers: `docs/LEGAL-COMPLIANCE.md`.
 

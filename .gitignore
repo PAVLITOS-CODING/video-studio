@@ -8,6 +8,7 @@ tools/tts-venv/
 tools/models/
 tools/hardware-profile.json
 tools/.deps-hash
+tools/motion/browsers/
 
 # --- each PC's own videos (private to that PC) ---
 jobs/
@@ -31,7 +32,8 @@ exports/
 # --- local backups, junctions, per-machine settings ---
 background_music.mp3
 audio-work/
-.claude/skills/
+.claude/skills/*
+!.claude/skills/motion-design/
 plantaki-seller-onboarding/
 .claude/settings.local.json
 .git-nested-backup/

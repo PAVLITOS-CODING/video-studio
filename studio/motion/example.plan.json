@@ -1,0 +1,26 @@
+{
+  "title": "Example: one shape, eight states",
+  "format": "1:1",
+  "bars": 4,
+  "beatsPerBar": 4,
+  "palette": { "canvas": "#E8E5E0", "ink": "#0B0B0C", "paper": "#FFFFFF", "muted": "#8C8880", "accent": null },
+  "states": [
+    { "id": "button", "component": "button", "beat": 0, "beats": 2, "content": "Get started",
+      "actions": [ { "at": 0, "do": "hover" }, { "at": 1, "do": "click" } ] },
+    { "id": "loader", "component": "loader", "beat": 2, "beats": 2, "content": "spinner ring",
+      "actions": [ { "at": 0, "do": "spin" }, { "at": 1, "do": "spin", "name": "spin2", "sound": "tick" } ] },
+    { "id": "check", "component": "check", "beat": 4, "beats": 2, "content": "check mark",
+      "actions": [ { "at": 0, "do": "success" }, { "at": 1, "do": "click" } ] },
+    { "id": "toggle", "component": "toggle", "beat": 6, "beats": 2, "content": "off then on",
+      "actions": [ { "at": 0, "do": "morph" }, { "at": 1, "do": "flip" } ] },
+    { "id": "tabs", "component": "tabs", "beat": 8, "beats": 3, "content": "Day / Week / Month",
+      "actions": [ { "at": 0, "do": "morph" }, { "at": 1, "do": "click", "name": "tab2" }, { "at": 2, "do": "click", "name": "tab3" } ] },
+    { "id": "chart", "component": "chart", "beat": 11, "beats": 2, "content": "Visits this month (example data)",
+      "actions": [ { "at": 0, "do": "open" }, { "at": 0.5, "do": "draw", "sound": "none" }, { "at": 1, "do": "hover" }, { "at": 1.5, "do": "click", "name": "save" } ] },
+    { "id": "toast", "component": "toast", "beat": 13, "beats": 2, "content": "Saved to library",
+      "actions": [ { "at": 0, "do": "toast" }, { "at": 1, "do": "click", "name": "dismiss" } ] },
+    { "id": "button-end", "component": "button", "beat": 15, "beats": 1, "content": "Get started",
+      "actions": [ { "at": 0, "do": "morph" } ] }
+  ],
+  "notes": "Compact example of the pattern: one shape, a cursor, springs, a liquid indicator, a drawn chart, a seamless loop."
+}

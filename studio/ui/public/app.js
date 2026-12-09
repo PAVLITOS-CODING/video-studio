@@ -1,6 +1,7 @@
 // xFlow Studio front-end: plain JS, no build step.
 import { EditRoom } from "./editroom.js";
 import { showGen, leaveGen, GEN_NAV, genIcon } from "./gen.js";
+import { motionDefaults, motionPanel, wireMotionPanel, motionBody, renderMotionJob, showBatch, batchList } from "./motion.js";
 
 const $app = document.getElementById("app");
 const $busy = document.getElementById("busy-pill");
@@ -62,7 +63,7 @@ function leaveRoom() {
   room = null;
 }
 const setCrumb = (t) => (document.getElementById("crumb").innerHTML = t ? `<span>${esc(t)}</span>` : "");
-const dotOf = (st) => (["writing", "previewing", "building"].includes(st) ? "live" : st === "done" ? "done" : st === "review" ? "review" : st === "error" ? "error" : "");
+const dotOf = (st) => (["writing", "previewing", "building", "motion-working"].includes(st) ? "live" : st === "done" ? "done" : st === "review" ? "review" : st === "error" ? "error" : "");
 function renderSide() {
   const nav = document.getElementById("side-nav");
   const recents = state.jobs.slice(0, 5).map((j) => `<a class="rj ${dotOf(j.status)} ${page === "job" && j.id === current ? "on" : ""}" data-id="${esc(j.id)}" title="${esc(j.title)}"><span>${esc((j.title || "?").trim().charAt(0).toUpperCase())}</span></a>`).join("");
@@ -96,7 +97,7 @@ async function refreshStatus() {
 }
 
 // ---------------------------------------------------------------- projects
-const STATUS_LABEL = { writing: "Writing…", previewing: "Drawing…", review: "Ready to review", building: "Making video…", done: "Finished", error: "Problem" };
+const STATUS_LABEL = { "motion-working": "Working…", "motion-stopped": "Stopped",  writing: "Writing…", previewing: "Drawing…", review: "Ready to review", building: "Making video…", done: "Finished", error: "Problem" };
 function jobCard(j) {
   const label = STATUS_LABEL[j.status] ?? j.status;
   return `<div class="job" data-id="${esc(j.id)}"><div class="im">${j.thumb ? `<img src="/files/${esc(j.id)}/output/${esc(j.thumb)}">` : `<span>${ico("film", 28)}</span>`}<b class="st ${dotOf(j.status)}">${label}</b></div><div class="tx">${esc(j.title)}</div></div>`;
@@ -131,12 +132,29 @@ async function showProjects() {
     ${state.jobs.length ? `<div class="jobs">${state.jobs.map(jobCard).join("")}</div>` : `<div class="empty"><div class="orb small"><i></i></div><h2>No projects yet</h2><p>Press “New video” and drop in a few photos.</p></div>`}`;
   document.getElementById("new").onclick = showForm;
   wireCards();
+  const batches = await batchList(api);
+  if (batches.length) {
+    $app.insertAdjacentHTML("beforeend", `<div class="pagehead" style="margin-top:28px"><h2>Reference batches</h2></div><div class="jobs">${batches.map((b) => `<div class="job batch" data-batch="${esc(b.id)}"><div class="im"><span>${ico("film", 28)}</span><b class="st ${b.running ? "live" : b.status === "done" ? "done" : b.status === "review" ? "review" : b.status === "error" ? "error" : ""}">${esc(b.running ? "Working…" : b.status)}</b></div><div class="tx">${b.items} reference${b.items === 1 ? "" : "s"} · ${esc(b.mode)} · ${new Date(b.createdAt).toLocaleDateString()}</div></div>`).join("")}</div>`);
+    document.querySelectorAll("[data-batch]").forEach((el) => (el.onclick = () => openBatch(el.dataset.batch)));
+  }
+}
+
+function openBatch(id) {
+  leaveRoom();
+  leaveGen();
+  clearTimeout(timer);
+  current = null;
+  page = "batch";
+  toTop();
+  location.hash = `batch/${id}`;
+  renderSide();
+  showBatch(id, { $app, api, toast, ico, setCrumb, openJob });
 }
 
 // ---------------------------------------------------------------- create: one prompt box for every new video
 // The person drops any number of photos, videos and music; each file is sent to the server as soon as it is chosen
 // (streamed, so large videos are fine) into a "draft" job. The send button then sends the wishes and starts the script.
-const form = { length: 0, format: "auto", theme: "night", voice: "af_heart", draft: null, items: [], uploading: false, animate: false };
+const form = { kind: "story", motion: { ...motionDefaults }, length: 0, format: "auto", theme: "night", voice: "af_heart", draft: null, items: [], uploading: false, animate: false };
 const FORMAT_CHOICES = [["auto", "Automatic"], ["16:9", "Widescreen 16:9"], ["9:16", "Vertical 9:16"], ["1:1", "Square 1:1"]];
 const LENGTH_CHOICES = [[0, "Automatic"], [30, "30 seconds"], [60, "1 minute"], [120, "2 minutes"]];
 const IDEAS = [
@@ -170,6 +188,7 @@ async function showForm() {
       <h1 class="greet"><span>Ready when you are</span>What shall we make today?</h1>
       <p class="sub">Drop in photos, videos or music, say what you want, and watch xFlow cut it together.</p>
 
+      <div class="seg kindsel" id="kindsel"><button type="button" class="sg ${form.kind === "story" ? "on" : ""}" data-k="story">Story video</button><button type="button" class="sg ${form.kind === "motion" ? "on" : ""}" data-k="motion">Motion design</button></div>
       <div class="composer" id="composer">
         <div class="comp-hint">${ico("sparkle", 14)} Any number of photos, videos and music. Drag them in or press “Add files”.</div>
         <div class="comp-in">
@@ -186,18 +205,19 @@ async function showForm() {
         </div>
       </div>
 
+      <div id="motionslot"></div>
       <div class="drawer" id="drawer" hidden>
         <div class="dgrid">
           <div><h3>Format</h3>${seg("fmt", FORMAT_CHOICES, form.format)}</div>
-          <div><h3>Length</h3>${seg("len", LENGTH_CHOICES, form.length)}</div>
-          <div class="wide"><h3>Look</h3><div class="looks" id="themes">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="look ${k === form.theme ? "on" : ""}" data-t="${k}"><div class="swatch" style="background:${t.bg}"><i style="width:44px;background:${t.ink}"></i><i style="width:22px;background:${t.accent}"></i></div><b>${t.name}</b></button>`).join("")}</div></div>
-          <div><h3>Narrator voice</h3><select id="voice">${voiceOpts}</select></div>
-          <div><h3>Brand name</h3><input type="text" id="brandName" placeholder="Example: Northwind Coffee"></div>
-          <div><h3>Brand colour</h3><div class="colour"><input type="color" id="accent" value="#5ca7ca"><label><input type="checkbox" id="useAccent"> Use this colour</label></div></div>
-          <div><h3>Who will watch it?</h3><input type="text" id="audience" placeholder="Optional"></div>
-          <div><h3>What should viewers do?</h3><input type="text" id="goal" placeholder="Optional"></div>
+          <div class="story-only"><h3>Length</h3>${seg("len", LENGTH_CHOICES, form.length)}</div>
+          <div class="wide story-only"><h3>Look</h3><div class="looks" id="themes">${Object.entries(THEMES).map(([k, t]) => `<button type="button" class="look ${k === form.theme ? "on" : ""}" data-t="${k}"><div class="swatch" style="background:${t.bg}"><i style="width:44px;background:${t.ink}"></i><i style="width:22px;background:${t.accent}"></i></div><b>${t.name}</b></button>`).join("")}</div></div>
+          <div class="story-only"><h3>Narrator voice</h3><select id="voice">${voiceOpts}</select></div>
+          <div class="story-only"><h3>Brand name</h3><input type="text" id="brandName" placeholder="Example: Northwind Coffee"></div>
+          <div class="story-only"><h3>Brand colour</h3><div class="colour"><input type="color" id="accent" value="#5ca7ca"><label><input type="checkbox" id="useAccent"> Use this colour</label></div></div>
+          <div class="story-only"><h3>Who will watch it?</h3><input type="text" id="audience" placeholder="Optional"></div>
+          <div class="story-only"><h3>What should viewers do?</h3><input type="text" id="goal" placeholder="Optional"></div>
           <div class="wide"><h3>Anything else?</h3><textarea id="notes" placeholder="Example: friendly tone, mention the 30-day guarantee"></textarea></div>
-          <p class="hint wide">To use a logo, add it as a photo and press “Logo” on its tile.</p>
+          <p class="hint wide story-only">To use a logo, add it as a photo and press “Logo” on its tile.</p>
         </div>
       </div>
 
@@ -210,6 +230,25 @@ async function showForm() {
       form[key] = cast(el.dataset.k ?? el.dataset.t);
       document.querySelectorAll(`#${id} > *`).forEach((x) => x.classList.toggle("on", x === el));
     }));
+  const about0 = document.getElementById("about");
+  const KIND_TEXT = {
+    story: ["Any number of photos, videos and music. Drag them in or press “Add files”.", "Describe your video… for example: a 30 second promo for my coffee shop, end with our opening hours"],
+    motion: ["Motion design: drop reference .mp4 videos (many at once) and/or a song, or just describe the loop.", "Describe the UI motion loop… for example: a music app's controls morphing into each other, one accent colour"],
+  };
+  const setKind = (k) => {
+    form.kind = k;
+    document.querySelectorAll("#kindsel > *").forEach((x) => x.classList.toggle("on", x.dataset.k === k));
+    document.querySelector(".comp-hint").lastChild.textContent = " " + KIND_TEXT[k][0];
+    about0.placeholder = KIND_TEXT[k][1];
+    document.getElementById("animtog").style.display = k === "motion" ? "none" : "";
+    document.querySelector(".ideas").style.display = k === "motion" ? "none" : "";
+    document.getElementById("drawer").classList.toggle("motion", k === "motion");
+    const slot = document.getElementById("motionslot");
+    slot.innerHTML = k === "motion" ? motionPanel(form.motion) : "";
+    if (k === "motion") wireMotionPanel(form.motion);
+  };
+  document.querySelectorAll("#kindsel > *").forEach((el) => (el.onclick = () => setKind(el.dataset.k)));
+  setKind(form.kind);
   pick("fmt", "format", String);
   pick("len", "length", Number);
   pick("themes", "theme", String);
@@ -365,6 +404,12 @@ async function submitForm() {
   try {
     if (!form.draft) form.draft = (await api("/api/drafts", {})).id;
     const id = form.draft;
+    if (form.kind === "motion") {
+      const r = await api(`/api/jobs/${id}/motion`, { ...motionBody(form.motion, v("about"), form.format), notes: v("notes") });
+      form.draft = null;
+      form.items.forEach((x) => URL.revokeObjectURL(x.url));
+      return r.batch ? openBatch(r.batch) : openJob(r.id);
+    }
     await api(`/api/jobs/${id}/start`, {
       about: v("about"), audience: v("audience"), goal: v("goal"), notes: v("notes"), animate: form.animate,
       kind: "general", format: form.format, length: form.length, theme: form.theme, voice: form.voice,
@@ -478,7 +523,7 @@ async function pollJob() {
     toast(e.message);
     return showForm();
   }
-  const key = `${job.status}|${job.previewAt}|${(job.outputs ?? []).length}|${showReviewInDone}|${showRedo}`;
+  const key = `${job.status}|${job.previewAt}|${(job.outputs ?? []).length}|${showReviewInDone}|${showRedo}|${job.motion?.state?.stage ?? ""}|${job.motion?.state?.updatedAt ?? ""}`;
   if (key !== renderKey) {
     renderKey = key;
     renderJob(job);
@@ -486,7 +531,7 @@ async function pollJob() {
     updateProgress(job);
     room?.sync(job);
   }
-  if (["writing", "previewing", "building"].includes(job.status)) timer = setTimeout(pollJob, 1200);
+  if (["writing", "previewing", "building", "motion-working"].includes(job.status)) timer = setTimeout(pollJob, 1200);
 }
 
 const STEPS = ["Script", "Storyboard", "Your review", "Making the video", "Done"];
@@ -518,6 +563,7 @@ function renderJob(job) {
   setCrumb(job.title ?? "");
   if (!["writing", "previewing", "building"].includes(job.status)) leaveRoom();
   if (job.kind === "animate") return renderAnimateJob(job);
+  if (job.kind === "motion") return renderMotionJob(job, { $app, api, toast, ico, fmtTime, showForm, delJob, rerender: () => { renderKey = ""; pollJob(); } });
   const title = esc(job.title ?? "Your video");
   if (["writing", "previewing", "building"].includes(job.status)) {
     const what = { writing: "Claude is writing your script. This usually takes less than a minute.", previewing: "Drawing your scenes. The first time on a PC can take a minute.", building: "Recording the voice, mixing the music, rendering. This takes about 1 to 3 minutes." }[job.status];
@@ -611,5 +657,6 @@ setInterval(() => refreshStatus(), 4000);
 refreshStatus().then(() => {
   const h = location.hash.slice(1);
   if (h.startsWith("ai/")) return openGen(...h.slice(3).split("/"));
+  if (h.startsWith("batch/")) return openBatch(h.slice(6));
   return h ? openJob(h) : openGen("home");
 });

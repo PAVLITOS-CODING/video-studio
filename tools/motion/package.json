@@ -1,0 +1,8 @@
+{
+  "name": "studio-motion-render",
+  "private": true,
+  "description": "Playwright for the motion-design renderer (studio/lib/motion/render.mjs). Chromium goes to ./browsers, checked by chromium.lock.json.",
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

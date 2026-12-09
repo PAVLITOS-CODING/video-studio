@@ -8,6 +8,10 @@ import { tmpBrainDir } from "./pipeline.mjs";
 import { validateVideo } from "./validate.mjs";
 
 const GUIDE = fs.readFileSync(path.join(ROOT, "studio", "AUTHORING.md"), "utf8");
+/** The guide Claude gets: motion design (kind "motion") uses studio/MOTION.md, every other kind AUTHORING.md. */
+export function guideFor(kind) {
+  return kind === "motion" ? fs.readFileSync(path.join(ROOT, "studio", "MOTION.md"), "utf8") : GUIDE;
+}
 const INSTRUCTION = "Follow the instructions on stdin exactly. Reply with ONLY the JSON object for video.json: no explanation, no code fence, and do not use any tools.";
 
 /** `instruction` is the short command line text, `args` extra flags (e.g. ["--allowedTools", "Read"] to let Claude look at an image), `cwd` where it runs. */
@@ -56,8 +60,9 @@ export function extractJson(text) {
 const LENGTHS = { 30: "about 30 seconds (about 75 spoken words, 4 scenes)", 60: "about 1 minute (about 150 spoken words, 6 to 8 scenes)", 120: "about 2 minutes (about 300 spoken words, 12 to 16 scenes)" };
 
 export function briefPrompt(brief, files) {
+  if (brief.kind === "motion") throw new Error('Motion design does not use video.json: use the motion pipeline (studio/lib/motion, `node studio/cli.mjs motion`).');
   const lines = [
-    GUIDE,
+    guideFor(brief.kind),
     "\n---\n# BRIEF",
     `What the video is about: ${brief.about}`,
     brief.audience && `Audience: ${brief.audience}`,
@@ -112,4 +117,91 @@ export async function writeScript(prompt, { jobDir, force = {}, onStatus = () =>
       `${GUIDE}\n---\nYour previous video.json had these errors:\n- ${problems.errors.join("\n- ")}\n\nPrevious JSON:\n${raw ? JSON.stringify(raw) : text}\n\nReturn the corrected complete video.json only.`,
     );
   }
+}
+
+// ------------------------------------------------------------------ motion design (studio/MOTION.md)
+// Same rules as above: the person's own Claude login, an empty temp folder, no tools (the style brief may Read the
+// contact sheet image only, from a temp folder that holds nothing else).
+export const MOTION_INSTRUCTIONS = {
+  plan: "Follow the instructions on stdin exactly. Reply with ONLY the JSON object for plan.json: no explanation, no code fence, and do not use any tools.",
+  html: "Follow the instructions on stdin exactly. Reply with ONLY the complete motion.html document, from <!DOCTYPE html> to </html>: no explanation, no code fence, and do not use any tools.",
+  style: "Follow the instructions on stdin exactly. Use the Read tool only to look at contact.png in the current folder. Reply with ONLY the JSON object for style.json: no explanation, no code fence.",
+};
+
+/** The beat facts Claude needs (not the whole grid). */
+export function beatSummary(beats) {
+  const len = beats.generated ? "generated to fit any length" : `${beats.duration} s long, so at most ${Math.floor((beats.duration - (beats.downbeat ?? 0)) / (240 / beats.bpm))} bars of 4 before it repeats`;
+  return `The song: ${beats.bpm} BPM (one beat = ${(60 / beats.bpm).toFixed(4)} s), ${len}. The video starts on its first downbeat.`;
+}
+
+export function motionPlanPrompt(m, beats, style) {
+  return [
+    guideFor("motion"),
+    "\n---\n# BRIEF",
+    `What it is about: ${m.about || "a seamless UI motion loop"}`,
+    m.states?.length ? `States the person wants (in this order, adapt names to components): ${m.states.join(" -> ")}` : "States: choose them yourself (8 to 12) from the brief and the guide's default example.",
+    `Format: ${m.format}. Colours: ${m.accent ? `black and white with ONE accent colour ${m.accent}` : "pure black and white (accent null)"}.`,
+    `Length: ${m.bars ?? style?.bars ?? 7} bars of ${m.beatsPerBar ?? 4} beats (use exactly this "bars").`,
+    beatSummary(beats),
+    m.notes && `Extra notes: ${m.notes}`,
+    style && `\nSTYLE BRIEF from the person's reference video (match its structure, pacing, palette feel, camera and motion language with ORIGINAL content; never copy its text, logos, layout or brand):\n${JSON.stringify(style, null, 1)}`,
+    "\nWrite plan.json now.",
+  ].filter(Boolean).join("\n");
+}
+
+export function motionPlanChangePrompt(plan, change, beats) {
+  return [guideFor("motion"), "\n---\n# CHANGE REQUEST", beatSummary(beats), "Current plan.json:", JSON.stringify(plan, null, 1), `\nThe person asks: ${change}`, "\nApply the change, keep everything else. Return the complete updated plan.json."].join("\n");
+}
+
+export function motionHtmlPrompt(plan, timeline, { example, examplePlan, style, notes } = {}) {
+  const tl = { ...timeline, beats: undefined, states: timeline.states.map((s) => ({ id: s.id, component: s.component, content: s.content, t0: s.t0, t1: s.t1, camera: s.camera })), actions: timeline.actions.map((a) => ({ ref: a.ref, t: a.t, do: a.do })) };
+  return [
+    guideFor("motion"),
+    "\n---\n# WORKED EXAMPLE (its plan, then its page). Same contract, different content: do not copy it.",
+    "example plan.json:",
+    examplePlan,
+    "example.html:",
+    example,
+    "\n---\n# YOUR TASK: write motion.html for this approved plan",
+    JSON.stringify(plan, null, 1),
+    "\nwindow.MOTION will hold (beats omitted here; use M.beat(n)):",
+    JSON.stringify(tl),
+    style && `\nStyle brief to follow (motion language and camera):\n${JSON.stringify({ motion: style.motion, camera: style.camera, transitions: style.transitions, typography: style.typography }, null, 1)}`,
+    notes && `\nThe person asks: ${notes}`,
+    "\nUse every action ref above with M.time(ref). Write the complete motion.html now.",
+  ].filter(Boolean).join("\n");
+}
+
+export function motionFixHtmlPrompt(html, problems, plan) {
+  return [
+    guideFor("motion"),
+    "\n---\n# FIX THE PAGE",
+    "The plan:",
+    JSON.stringify(plan),
+    "\nYour motion.html has these problems (from the static check, a test render and the loop check):",
+    "- " + problems.join("\n- "),
+    "\nCurrent motion.html:",
+    html,
+    "\nFix exactly these problems, keep everything else. Return the complete corrected motion.html.",
+  ].join("\n");
+}
+
+const styleSection = () => {
+  const g = guideFor("motion");
+  return g.slice(g.indexOf("## Style brief"));
+};
+
+export function stylePrompt(analysis, { name } = {}) {
+  return [
+    styleSection(),
+    "\n---\n# REFERENCE VIDEO MEASUREMENTS",
+    `(file: ${name ?? "reference"}; measured by code)`,
+    JSON.stringify(analysis, null, 1),
+    "\ncontact.png in the current folder is a grid of keyframes in time order (left to right, top to bottom); each tile's time is listed in keyframes[]. Look at it with Read.",
+    "Write style.json now. bpm, bars, seconds and format must agree with the measurements (bars = round(seconds * bpm / 240), at least 2).",
+  ].join("\n");
+}
+
+export function mixStylesPrompt(styles) {
+  return [styleSection(), "\n---\n# MERGE THESE STYLE BRIEFS INTO ONE", JSON.stringify(styles, null, 1), "\nOne video that blends them: the shared motion language, a structure that takes the best states of each, one palette. Return one style.json."].join("\n");
 }

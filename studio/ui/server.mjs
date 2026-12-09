@@ -13,6 +13,9 @@ import { editorAvailable } from "../lib/editor.mjs";
 import { briefPrompt, changePrompt, writeScript } from "../lib/brain.mjs";
 import { handleGen } from "../gen/api.mjs";
 import { startEngine } from "../gen/engine.mjs";
+import { motionRunner, paths as motionPaths, readState as motionState, writeBrief as writeMotionBrief } from "../lib/motion/pipeline.mjs";
+import { approveBatch, BATCH_DIR, batchRunner, createBatch, listBatches, readBatch, summaryHtml } from "../lib/motion/batch.mjs";
+import { DATA_DIR } from "../lib/motion/reference.mjs";
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 const PORT = Number(process.env.PORT ?? 4173);
@@ -33,9 +36,9 @@ function patchJob(id, p) {
 }
 const validId = (id) => /^[a-z0-9-]+$/.test(id ?? "") && fs.existsSync(path.join(JOBS_DIR, id));
 
-function runCli(id, cmd) {
+function runCli(id, cmd, extra = []) {
   return new Promise((resolve, reject) => {
-    const p = spawn(process.execPath, [path.join(ROOT, "studio", "cli.mjs"), cmd, path.join(JOBS_DIR, id), "--json"], { cwd: ROOT, windowsHide: true });
+    const p = spawn(process.execPath, [path.join(ROOT, "studio", "cli.mjs"), cmd, path.join(JOBS_DIR, id), ...extra, "--json"], { cwd: ROOT, windowsHide: true });
     let result = null;
     let errMsg = null;
     let buf = "";
@@ -111,6 +114,55 @@ async function buildJob(id) {
   } finally {
     busy = null;
   }
+}
+
+// ------------------------------------------------------------------ motion design (studio/MOTION.md)
+const MOTION_STATUS = { "plan-review": "review", "stills-review": "review", done: "done", error: "error" };
+/** A motion job's live status, whoever runs it (this server, the command line or a batch): from work/progress.json. */
+function motionLive(dir, job) {
+  const run = motionRunner(dir);
+  if (run) return { status: "motion-working", progress: { stage: run.stage, pct: run.pct, msg: run.msg } };
+  if (busy === job.id) return { status: "motion-working", progress: job.progress ?? null };
+  const s = motionState(dir);
+  return { status: MOTION_STATUS[s.stage] ?? "motion-stopped", progress: null, error: s.error ?? job.error ?? null };
+}
+/** Runs the motion pipeline for a job up to its next approval gate (or the render), in the background. */
+async function motionRun(id, extra = []) {
+  const dir = path.join(JOBS_DIR, id);
+  try {
+    patchJob(id, { status: "motion-working", error: null, progress: { stage: "start", pct: 0, msg: "Starting" } });
+    await runCli(id, "motion", extra);
+    const s = motionState(dir);
+    patchJob(id, { status: MOTION_STATUS[s.stage] ?? "motion-working", error: s.error ?? null, progress: null, title: readJob(id).title });
+  } catch (e) {
+    patchJob(id, { status: "error", error: e.message, progress: null });
+  } finally {
+    busy = null;
+  }
+}
+
+let batchProc = null; // { id, proc } of the batch being worked on (one at a time, separate from `busy`)
+function runBatchProc(id, extra = []) {
+  if (batchProc) throw Object.assign(new Error("Another batch is running. Wait for it to finish."), { status: 409 });
+  if (batchRunner(readBatch(id))) throw Object.assign(new Error("This batch is already being worked on (from the command line?). Wait for it to finish."), { status: 409 });
+  const p = spawn(process.execPath, [path.join(ROOT, "studio", "cli.mjs"), "motion-batch", "--resume", id, ...extra, "--json"], { cwd: ROOT, windowsHide: true });
+  batchProc = { id, proc: p };
+  p.stdout.on("data", () => {});
+  p.stderr.on("data", () => {});
+  p.on("close", () => (batchProc = null));
+}
+
+/** A batch with each item's job state joined in (for the batch page). */
+function batchView(id) {
+  const b = readBatch(id);
+  const job = (j) => {
+    if (!j || !fs.existsSync(path.join(JOBS_DIR, j))) return null;
+    const s = motionState(path.join(JOBS_DIR, j));
+    const planFile = motionPaths(path.join(JOBS_DIR, j)).plan;
+    const plan = fs.existsSync(planFile) ? readJson(planFile) : null;
+    return { id: j, stage: s.stage, error: s.error ?? null, stills: (s.stills ?? []).length, output: s.outputs?.at(-1) ?? null, states: plan?.states?.map((x) => x.component) ?? null };
+  };
+  return { ...b, running: batchProc?.id === id || Boolean(batchRunner(b)), items: b.items.map((it) => ({ ...it, jobState: job(it.job) })), mix: b.mixJob ? job(b.mixJob) : null };
 }
 
 // ------------------------------------------------------------------ http helpers
@@ -216,7 +268,11 @@ function listJobs() {
     .map((d) => readJob(d))
     .filter((j) => j && j.id && j.status && j.status !== "draft")
     .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
-    .map((j) => ({ id: j.id, title: j.title ?? j.brief?.about?.slice(0, 50) ?? j.id, status: j.status, createdAt: j.createdAt, thumb: j.outputs?.length ? j.outputs[j.outputs.length - 1].thumbnail : null }));
+    .map((j) => {
+      const outs = j.kind === "motion" ? motionState(path.join(JOBS_DIR, j.id)).outputs : j.outputs;
+      const status = j.kind === "motion" ? motionLive(path.join(JOBS_DIR, j.id), j).status : j.status;
+      return { id: j.id, kind: j.kind ?? null, title: j.title ?? j.brief?.about?.slice(0, 50) ?? j.id, status, createdAt: j.createdAt, thumb: outs?.length ? outs[outs.length - 1].thumbnail : null };
+    });
 }
 
 /** The AI engine spends money: only this page may call it (blocks other websites and DNS-rebinding tricks). */
@@ -306,6 +362,31 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { id });
     }
 
+    if (req.method === "GET" && p === "/api/batches") return send(res, 200, { batches: listBatches().map((b) => ({ id: b.id, mode: b.mode, status: b.status, createdAt: b.createdAt, items: b.items.length, running: batchProc?.id === b.id || Boolean(batchRunner(b)) })) });
+    const bm = p.match(/^\/api\/batches\/([a-z0-9-]+)(?:\/(\w+))?$/);
+    if (bm) {
+      const [, bid, action] = bm;
+      if (!fs.existsSync(path.join(BATCH_DIR, bid, "batch.json"))) return send(res, 404, { error: "Unknown batch." });
+      if (req.method === "GET" && !action) return send(res, 200, batchView(bid));
+      if (req.method === "POST" && action === "approve") {
+        approveBatch(bid);
+        runBatchProc(bid);
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "GET" && action === "summary") {
+        const html = summaryHtml(bid, (kind, x) => (kind === "contact" ? `/ref-files/${x.sha1}/contact.png` : `/files/${encodeURIComponent(x.job)}/output/${encodeURIComponent(x.name)}`));
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end(html);
+      }
+      if (req.method === "POST" && action === "resume") {
+        runBatchProc(bid);
+        return send(res, 200, { ok: true });
+      }
+    }
+    // reference contact sheets and the batch summary: /ref-files/<sha1>/contact.png, /ref-files/batch/<id>/summary.html
+    const rf = p.match(/^\/ref-files\/([0-9a-f]{40})\/(contact\.png|keyframes\/k\d\d\.jpg)$/);
+    if (req.method === "GET" && rf) return serveFile(req, res, path.join(DATA_DIR, "references", rf[1], rf[2]));
+
     const m = p.match(/^\/api\/jobs\/([a-z0-9-]+)(?:\/(\w+))?$/);
     if (m) {
       const [, id, action] = m;
@@ -384,8 +465,57 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { id });
       }
 
+      if (req.method === "POST" && action === "motion") {
+        // start motion design from a draft: videos are references (bulk), an audio file is the song
+        const job = readJob(id);
+        if (job?.status !== "draft") return send(res, 400, { error: "This video was already started." });
+        const b = await readBody(req);
+        const files = job.files ?? [];
+        const refs = files.filter((x) => x.kind === "video");
+        const song = files.find((x) => x.kind === "audio");
+        const opts = {
+          about: String(b.about ?? "").trim().slice(0, 1200),
+          states: String(b.states ?? "").split(/[,\n>]+/).map((x) => x.trim()).filter(Boolean).slice(0, 24),
+          accent: /^#[0-9a-fA-F]{6}$/.test(b.accent ?? "") ? b.accent : null,
+          format: ["1:1", "16:9", "9:16"].includes(b.format) ? b.format : "auto",
+          mood: ["bright", "calm", "dark"].includes(b.mood) ? b.mood : "bright",
+          notes: String(b.notes ?? "").slice(0, 1200),
+        };
+        if (refs.length) {
+          if (batchProc) return send(res, 409, { error: "Another batch is running. Wait for it to finish." });
+          const batch = createBatch(refs.map((x) => path.join(dir, "assets", x.name)), { ...opts, mode: b.mode === "mix" ? "mix" : "each", parallel: Number(b.parallel) === 2 ? 2 : 1, autoApprove: Boolean(b.autoApprove), song: song ? path.join(dir, "assets", song.name) : null });
+          fs.rmSync(dir, { recursive: true, force: true }); // the references now live in the batch folder
+          runBatchProc(batch.id);
+          return send(res, 200, { batch: batch.id });
+        }
+        if (busy) return send(res, 409, { error: "Another video is being made right now. Please wait until it finishes." });
+        if (opts.about.length < 4 && !opts.states.length) return send(res, 400, { error: "Describe the motion video (or list its states), or add reference videos." });
+        writeMotionBrief(dir, { ...opts, format: opts.format === "auto" ? "1:1" : opts.format, song: song ? path.join(dir, "assets", song.name) : null });
+        patchJob(id, { kind: "motion", status: "motion-working", createdAt: Date.now(), title: (opts.about || opts.states.join(" → ")).slice(0, 60) });
+        busy = id;
+        motionRun(id, b.autoApprove ? ["--yes"] : []);
+        return send(res, 200, { id });
+      }
+      if (req.method === "POST" && action === "motionstep") {
+        const job = readJob(id);
+        if (job?.kind !== "motion") return send(res, 400, { error: "This is not a motion design video." });
+        if (busy) return send(res, 409, { error: "Another video is being made right now." });
+        const b = await readBody(req);
+        const extra = b.action === "approve" ? ["--approve"] : b.action === "change" ? ["--change", String(b.change ?? "").trim().slice(0, 1200)] : b.action === "again" ? ["--again"] : [];
+        if (b.action === "change" && !String(b.change ?? "").trim()) return send(res, 400, { error: "Tell me what to change." });
+        busy = id;
+        motionRun(id, extra);
+        return send(res, 200, { ok: true });
+      }
+
       if (req.method === "GET" && !action) {
         const job = readJob(id);
+        if (job?.kind === "motion") {
+          const mp = motionPaths(dir);
+          const rj = (f) => (fs.existsSync(f) ? readJson(f) : null);
+          const tl = rj(mp.timeline);
+          return send(res, 200, { ...job, ...motionLive(dir, job), motion: { brief: rj(mp.brief), state: motionState(dir), plan: rj(mp.plan), timeline: tl && { duration: tl.duration, bpm: tl.bpm, period: tl.period, beats: tl.beats, states: tl.states.map((s) => ({ id: s.id, component: s.component, content: s.content, beat: s.beat, beats: s.beats, t0: s.t0, t1: s.t1 })), actions: tl.actions, width: tl.width, height: tl.height } } });
+        }
         const vfile = path.join(dir, "video.json");
         const sfile = path.join(dir, "work", "animate", "s1", "summary.json");
         return send(res, 200, { ...job, script: fs.existsSync(vfile) ? readJson(vfile) : null, plan: job.kind === "animate" && fs.existsSync(sfile) ? readJson(sfile) : null });
@@ -466,7 +596,7 @@ const server = http.createServer(async (req, res) => {
       const file = path.resolve(base, f[2]);
       const rel = path.relative(base, file);
       const first = rel.split(path.sep)[0];
-      if (rel.startsWith("..") || path.isAbsolute(rel) || !["output", "assets"].includes(first) && !rel.startsWith(path.join("work", "preview"))) return send(res, 403, { error: "forbidden" });
+      if (rel.startsWith("..") || path.isAbsolute(rel) || !["output", "assets"].includes(first) && !rel.startsWith(path.join("work", "preview")) && !rel.startsWith(path.join("work", "beatcheck"))) return send(res, 403, { error: "forbidden" });
       return serveFile(req, res, file);
     }
 
@@ -477,7 +607,7 @@ const server = http.createServer(async (req, res) => {
     }
     send(res, 404, { error: "not found" });
   } catch (e) {
-    send(res, 500, { error: e.message });
+    send(res, e.status ?? 500, { error: e.message });
   }
 });
 
