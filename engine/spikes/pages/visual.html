@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b1020;font-family:"Segoe UI",Arial,sans-serif}
+  #bg{position:absolute;inset:0;background:radial-gradient(circle at 30% 40%,#3a5bd9,#0b1020 70%)}
+  #blob{position:absolute;width:520px;height:520px;border-radius:50%;background:#ff5c8a;filter:blur(60px);mix-blend-mode:screen;opacity:.7}
+  .p{position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 0 18px #9cf}
+  #card{position:absolute;left:50%;top:50%;width:900px;height:420px;margin:-210px 0 0 -450px;border-radius:32px;
+        background:rgba(255,255,255,.08);box-shadow:0 30px 80px rgba(0,0,0,.5);backdrop-filter:blur(12px)}
+  h1{position:absolute;left:0;right:0;top:110px;margin:0;text-align:center;font-size:96px;font-weight:800;
+     background:linear-gradient(90deg,#fff,#9cf,#f9c);-webkit-background-clip:text;color:transparent}
+  #sub{position:absolute;left:0;right:0;top:250px;text-align:center;color:#cfe;font-size:42px}
+  svg{position:absolute;left:0;top:0}
+</style></head><body>
+<div id="bg"></div><div id="blob"></div><div id="parts"></div>
+<svg width="1920" height="1080"><path id="path" d="M100 900 C 500 600, 900 1100, 1820 700" stroke="#9cf" stroke-width="8" fill="none" stroke-dasharray="2400"/></svg>
+<div id="card"><h1 id="title">Βίντεο Studio</h1><div id="sub">Frame-exact rendering · ελληνικά ✓</div></div>
+<script>
+  // Deterministic scene: everything is a pure function of the frame number.
+  const N = 40, parts = [];
+  let seed = 42; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const P = Array.from({length:N},()=>({x:rnd()*1920,y:rnd()*1080,s:0.5+rnd()*1.5,ph:rnd()*6.28}));
+  const host = document.getElementById("parts");
+  for (let i=0;i<N;i++){const d=document.createElement("div");d.className="p";host.appendChild(d);parts.push(d)}
+  window.setFrame = (f) => {
+    const t = f / 30;
+    const blob = document.getElementById("blob");
+    blob.style.transform = `translate(${300 + 900*Math.sin(t*0.7)}px, ${200 + 250*Math.cos(t)}px)`;
+    blob.style.filter = `blur(${40 + 30*Math.abs(Math.sin(t))}px)`;
+    parts.forEach((d,i)=>{const p=P[i];d.style.transform=`translate(${(p.x+f*3*p.s)%1920}px,${p.y+40*Math.sin(t*2+p.ph)}px) scale(${p.s})`});
+    document.getElementById("path").style.strokeDashoffset = String(2400 - (f*20)%2400);
+    const card = document.getElementById("card");
+    const k = Math.min(1, f/20);
+    card.style.transform = `scale(${0.8+0.2*k}) rotate(${(1-k)*-6}deg)`;
+    card.style.clipPath = `inset(0 ${Math.max(0,100-f*5)}% 0 0 round 32px)`;
+    document.getElementById("sub").textContent = `Frame-exact rendering · ελληνικά ✓ · ${f}`;
+    return new Promise((r) => requestAnimationFrame(() => r(f)));
+  };
+  window.setFrame(0);
+</script></body></html>

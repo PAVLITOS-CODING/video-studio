@@ -169,6 +169,33 @@ await run("fail", async () => {
   return res;
 });
 
+// ---- M4: delayRender timeout anomaly (FailDelay asked 3000 ms, error said 1000 ms) ----
+await run("delaytimeout", async () => {
+  const res = {};
+  const cases = [
+    ["state-3000", { where: "state", timeout: 3000 }, {}],
+    ["state-8000", { where: "state", timeout: 8000 }, {}],
+    ["effect-3000", { where: "effect", timeout: 3000 }, {}],
+    ["effect-8000", { where: "effect", timeout: 8000 }, {}],
+    ["state-8000-render20000", { where: "state", timeout: 8000 }, { timeoutInMilliseconds: 20000 }],
+    ["effect-8000-render20000", { where: "effect", timeout: 8000 }, { timeoutInMilliseconds: 20000 }],
+  ];
+  for (const [k, inputProps, extra] of cases) {
+    const t0 = Date.now();
+    let stage = "selectComposition";
+    try {
+      const composition = await selectComposition({ serveUrl, id: "DelayTimeout", inputProps, ...extra });
+      stage = "renderMedia";
+      await renderMedia({ composition, serveUrl, inputProps, codec: "h264", outputLocation: path.join(OUT, `delay-${k}.mp4`), concurrency: 1, ...extra });
+      res[k] = { failed: false, ms: ms(t0) };
+    } catch (e) {
+      res[k] = { failed: true, stage, ms: ms(t0), error: errInfo(e) };
+    }
+    console.log(k, JSON.stringify(res[k]).slice(0, 300));
+  }
+  return res;
+});
+
 // ---- cancellation ----
 await run("cancel", async () => {
   const composition = await selectComposition({ serveUrl, id: "FxVisual" });

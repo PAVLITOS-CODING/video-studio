@@ -15,6 +15,17 @@ import { validateVideo } from "./validate.mjs";
 
 const noop = () => {};
 
+/**
+ * Which renderer draws the story video: "remotion" (default) or "native" (our own engine in engine/, see
+ * docs/engine/ENGINE_ARCHITECTURE.md). Chosen per call with { renderer } or for the process with VS_RENDERER.
+ */
+export function rendererOf(opts = {}) {
+  const r = opts.renderer ?? process.env.VS_RENDERER ?? "remotion";
+  if (r !== "remotion" && r !== "native") throw new Error(`Unknown renderer "${r}". Use "remotion" or "native".`);
+  return r;
+}
+const nativeEngine = () => import("../../engine/node/studio.mjs");
+
 export function readJson(file) {
   return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, ""));
 }
@@ -72,7 +83,8 @@ async function bundleJob(pub, emit, label) {
 }
 
 /** Fast storyboard: one still image per scene using estimated timing. No voice, no audio, nothing slow. */
-export async function preview(jobDir, emit = noop) {
+export async function preview(jobDir, emit = noop, opts = {}) {
+  const renderer = rendererOf(opts);
   const { errors, warnings, video } = loadJob(jobDir);
   if (errors.length) throw Object.assign(new Error("The script has problems:\n- " + errors.join("\n- ")), { errors });
   const { work, pub } = prepareWork(jobDir);
@@ -82,21 +94,27 @@ export async function preview(jobDir, emit = noop) {
   await prepareAnimations(props, jobDir, pub, emit, { mode: "preview" });
   await prepareLogos3d(props, jobDir, pub, emit);
   await prepareProducts(props, jobDir, pub, emit);
-  const serveUrl = await bundleJob(pub, emit, "Preparing the video engine");
-  const { selectComposition, renderStill } = requireRemotion("@remotion/renderer");
-  const composition = await selectComposition({ serveUrl, id: "StudioVideo", inputProps: props });
   const outDir = path.join(work, "preview");
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
-  const files = [];
-  for (let i = 0; i < props.scenes.length; i++) {
-    const s = props.scenes[i];
+  const stills = props.scenes.map((s) => {
     // a logo flight is best shown mid-flight, with the pieces swirling in
     const local = s.type === "logos3d" ? Math.round(s.durationFrames * 0.6) : Math.min(s.durationFrames - 12, Math.round(s.leadFrames + Math.max(30, s.voiceFrames * 0.85)));
-    const output = path.join(outDir, `${s.id}.png`);
-    await renderStill({ composition, serveUrl, output, frame: s.startFrame + local, inputProps: props, imageFormat: "png", scale: 0.5 });
-    files.push(output);
-    emit({ stage: "preview", pct: (i + 1) / props.scenes.length, msg: `Scene ${i + 1} of ${props.scenes.length}` });
+    return { frame: s.startFrame + local, output: path.join(outDir, `${s.id}.png`) };
+  });
+  const files = stills.map((s) => s.output);
+  if (renderer === "native") {
+    emit({ stage: "engine", pct: 0, msg: "Preparing the video engine" });
+    const { renderStudioStills } = await nativeEngine();
+    await renderStudioStills({ publicDir: pub, props, stills, scale: 0.5, onProgress: ({ done, total }) => emit({ stage: "preview", pct: done / total, msg: `Scene ${done} of ${total}` }) });
+  } else {
+    const serveUrl = await bundleJob(pub, emit, "Preparing the video engine");
+    const { selectComposition, renderStill } = requireRemotion("@remotion/renderer");
+    const composition = await selectComposition({ serveUrl, id: "StudioVideo", inputProps: props });
+    for (let i = 0; i < stills.length; i++) {
+      await renderStill({ composition, serveUrl, output: stills[i].output, frame: stills[i].frame, inputProps: props, imageFormat: "png", scale: 0.5 });
+      emit({ stage: "preview", pct: (i + 1) / stills.length, msg: `Scene ${i + 1} of ${stills.length}` });
+    }
   }
   return { warnings, scenes: props.scenes.map((s, i) => ({ id: s.id, type: s.type, image: files[i] })), seconds: props.durationInFrames / props.fps };
 }
@@ -167,7 +185,8 @@ async function makeAudio(video, props, voiceSeconds, work, jobDir, emit) {
   return out;
 }
 
-export async function build(jobDir, emit = noop) {
+export async function build(jobDir, emit = noop, opts = {}) {
+  const renderer = rendererOf(opts);
   const { errors, warnings, video } = loadJob(jobDir);
   if (errors.length) throw Object.assign(new Error("The script has problems:\n- " + errors.join("\n- ")), { errors });
   const { work, pub } = prepareWork(jobDir);
@@ -180,22 +199,29 @@ export async function build(jobDir, emit = noop) {
   fs.writeFileSync(path.join(work, "props.json"), JSON.stringify(props, null, 1));
   const mix = await makeAudio(video, props, voiceSeconds, work, jobDir, emit);
 
-  const serveUrl = await bundleJob(pub, emit, "Preparing the video engine");
-  const { selectComposition, renderMedia } = requireRemotion("@remotion/renderer");
-  const composition = await selectComposition({ serveUrl, id: "StudioVideo", inputProps: props });
   const silent = path.join(work, "silent.mp4");
-  await renderMedia({
-    composition,
-    serveUrl,
-    codec: "h264",
-    outputLocation: silent,
-    inputProps: props,
-    crf: 16,
-    imageFormat: "jpeg",
-    muted: true,
-    concurrency: concurrency(),
-    onProgress: ({ progress }) => emit({ stage: "render", pct: progress, msg: `Rendering video ${Math.round(progress * 100)}%` }),
-  });
+  const onRender = (progress) => emit({ stage: "render", pct: progress, msg: `Rendering video ${Math.round(progress * 100)}%` });
+  if (renderer === "native") {
+    emit({ stage: "engine", pct: 0, msg: "Preparing the video engine" });
+    const { renderStudioVideo } = await nativeEngine();
+    await renderStudioVideo({ publicDir: pub, props, output: silent, concurrency: concurrency(), onProgress: onRender });
+  } else {
+    const serveUrl = await bundleJob(pub, emit, "Preparing the video engine");
+    const { selectComposition, renderMedia } = requireRemotion("@remotion/renderer");
+    const composition = await selectComposition({ serveUrl, id: "StudioVideo", inputProps: props });
+    await renderMedia({
+      composition,
+      serveUrl,
+      codec: "h264",
+      outputLocation: silent,
+      inputProps: props,
+      crf: 16,
+      imageFormat: "jpeg",
+      muted: true,
+      concurrency: concurrency(),
+      onProgress: ({ progress }) => onRender(progress),
+    });
+  }
 
   // Optional polish through xFlow (60 fps, grain, glow...). Its output is already broadcast range.
   let finished = null;
@@ -217,8 +243,9 @@ export async function build(jobDir, emit = noop) {
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
   const base = path.join(outDir, `${slug}-${stamp}`);
   // Remotion's JPEG frames are full-range; convert to broadcast range so colours match everywhere.
-  if (finished) {
-    await run("ffmpeg", ["-y", "-v", "error", "-i", finished, "-i", mix, "-c:v", "copy", "-c:a", "copy", "-movflags", "+faststart", "-shortest", `${base}.mp4`]);
+  // The native engine already writes broadcast range (BT.709 TV), so its picture is only muxed with the audio.
+  if (finished || renderer === "native") {
+    await run("ffmpeg", ["-y", "-v", "error", "-i", finished ?? silent, "-i", mix, "-c:v", "copy", "-c:a", "copy", "-movflags", "+faststart", "-shortest", `${base}.mp4`]);
   } else {
     await run("ffmpeg", [
       "-y", "-v", "error", "-i", silent, "-i", mix,
@@ -238,7 +265,7 @@ export async function build(jobDir, emit = noop) {
  * The picture without burned-in captions, for editing in xFlow (where captions are real, restylable layers).
  * Reuses the last build's props, voice and cached animations; only the Remotion render runs again.
  */
-export async function renderEditorPicture(jobDir, emit = noop) {
+export async function renderEditorPicture(jobDir, emit = noop, opts = {}) {
   const file = path.join(jobDir, "work", "props.json");
   if (!fs.existsSync(file)) throw new Error("Build the video first (there is nothing to edit yet).");
   const props = { ...readJson(file), captions: false };
@@ -246,10 +273,15 @@ export async function renderEditorPicture(jobDir, emit = noop) {
   await prepareAnimations(props, jobDir, pub, emit, { mode: "build" });
   await prepareLogos3d(props, jobDir, pub, emit);
   await prepareProducts(props, jobDir, pub, emit);
+  const output = path.join(work, "silent-nocaptions.mp4");
+  if (rendererOf(opts) === "native") {
+    const { renderStudioVideo } = await nativeEngine();
+    await renderStudioVideo({ publicDir: pub, props, output, concurrency: concurrency(), onProgress: (progress) => emit({ stage: "editor", pct: progress * 0.9, msg: `Rendering the editable picture ${Math.round(progress * 100)}%` }) });
+    return output;
+  }
   const serveUrl = await bundleJob(pub, emit, "Preparing the video engine");
   const { selectComposition, renderMedia } = requireRemotion("@remotion/renderer");
   const composition = await selectComposition({ serveUrl, id: "StudioVideo", inputProps: props });
-  const output = path.join(work, "silent-nocaptions.mp4");
   await renderMedia({
     composition, serveUrl, codec: "h264", outputLocation: output, inputProps: props, crf: 16, imageFormat: "jpeg", muted: true, concurrency: concurrency(),
     onProgress: ({ progress }) => emit({ stage: "editor", pct: progress * 0.9, msg: `Rendering the editable picture ${Math.round(progress * 100)}%` }),

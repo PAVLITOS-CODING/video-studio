@@ -130,3 +130,17 @@ is not used by Remotion, but works with FFmpeg — measured in the audit).
 ## Still open
 Long renders (10 min+) for memory growth, `delayRender` retries, `cancelRender` from inside a component, audio-only codecs
 (mp3/aac/wav done), `muted`, `enforceAudioTrack`, `x264Preset`, `videoBitrate`, `numberOfGifLoops`, `jpegQuality`.
+
+## EXP-LAY-02 — page box model (M6, 2026-12-10)
+
+Black-box pixel comparison of the studio demo (`jobs/demo`, 8 frames across all scenes) between the old renderer and our
+engine, with and without a global `*, *::before, *::after { box-sizing: border-box }` in our page:
+
+| frame | 90 | 391 | 600 | 855 | 1000 | 1274 | 1400 | 1707 |
+|---|---|---|---|---|---|---|---|---|
+| content-box (browser default) | 0.925 | 0.814 | 0.986 | 0.833 | 0.898 | 0.801 | 0.945 | 0.953 |
+| border-box | 0.986 | 0.990 | 0.986 | 0.988 | 0.992 | 0.982 | 0.991 | 0.986 |
+
+(RGB SSIM of PNG stills against the reference video's frames.) Padded boxes (cards) only match when padding and borders
+count inside the given size, so the old renderer's page lays out every element as `border-box`. Our engine's page does the
+same (`engine/node/bundle.mjs`). AC-LAY-02: the Comparison Lab passes on `jobs/demo`.

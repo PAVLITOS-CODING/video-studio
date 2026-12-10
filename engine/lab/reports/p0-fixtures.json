@@ -1,0 +1,520 @@
+{
+ "checks": {
+  "timing": {
+   "pass": true,
+   "summary": {
+    "frames": 45,
+    "mismatches": 0
+   },
+   "mismatches": [],
+   "ms": 49747
+  },
+  "meta": {
+   "pass": true,
+   "summary": {
+    "frames": 36,
+    "mismatches": 0,
+    "meta": [
+     800,
+     600,
+     24,
+     36
+    ],
+    "ref": [
+     800,
+     600,
+     24,
+     36
+    ]
+   },
+   "ms": 16203
+  },
+  "media": {
+   "pass": true,
+   "summary": {
+    "frames": 50,
+    "tileMismatches": 0,
+    "imgTileSsimMin": 1,
+    "imgTileSsimMean": 1
+   },
+   "mismatches": [],
+   "ms": 7191
+  },
+  "media2": {
+   "pass": true,
+   "summary": {
+    "frames": 50,
+    "mismatches": 0
+   },
+   "mismatches": [],
+   "ms": 7007
+  },
+  "visual": {
+   "pass": true,
+   "summary": {
+    "frames": 60,
+    "ssimMin": 1,
+    "ssimMean": 1,
+    "worstFrame": 0,
+    "psnrMean": 100
+   },
+   "perFrame": [
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    }
+   ],
+   "ms": 4948
+  },
+  "three": {
+   "pass": true,
+   "summary": {
+    "frames": 30,
+    "ssimMin": 1,
+    "ssimMean": 1,
+    "worstFrame": 0,
+    "psnrMean": 100
+   },
+   "perFrame": [
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    },
+    {
+     "ssim": 1,
+     "psnr": 100
+    }
+   ],
+   "ms": 1843
+  },
+  "timing2": {
+   "pass": true,
+   "summary": {
+    "labels": 12,
+    "mismatchedLabels": []
+   },
+   "detail": {},
+   "ms": 1144
+  },
+  "fail": {
+   "pass": true,
+   "summary": {
+    "FailDelay": "4016 ms, cause named: true, file left: false",
+    "FailThrow": "855 ms, cause named: true, file left: false",
+    "FailImg": "4040 ms, cause named: true, file left: false"
+   },
+   "detail": {
+    "FailDelay": {
+     "failed": true,
+     "ms": 4016,
+     "message": "Error: frame 0 of \"FailDelay\": wait(\"never-continued\") was still open after 3000 ms",
+     "namesCause": true,
+     "outputExists": false
+    },
+    "FailThrow": {
+     "failed": true,
+     "ms": 855,
+     "message": "Error: frame 5 of \"FailThrow\": fixture-error-at-frame-5",
+     "namesCause": true,
+     "outputExists": false
+    },
+    "FailImg": {
+     "failed": true,
+     "ms": 4040,
+     "message": "Error: frame 0 of \"FailImg\": could not load the picture /public/does-not-exist.png",
+     "namesCause": true,
+     "outputExists": false
+    }
+   },
+   "ms": 8912
+  },
+  "determinism": {
+   "pass": true,
+   "summary": {
+    "FxVisual": {
+     "identical": 60,
+     "total": 60,
+     "stillsMatch": [
+      true,
+      true,
+      true
+     ]
+    },
+    "FxThree": {
+     "identical": 30,
+     "total": 30,
+     "stillsMatch": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   "ms": 19658
+  },
+  "cancel": {
+   "pass": true,
+   "summary": {
+    "error": "RenderCancelled",
+    "latencyMs": 159,
+    "totalMs": 1256,
+    "leftovers": []
+   },
+   "ms": 1256
+  }
+ },
+ "meta": {
+  "date": "2026-12-10T09:34:24.568Z",
+  "chrome": "Google Chrome for Testing 159.0.8154.6",
+  "node": "v24.22.3",
+  "platform": "win32-x64"
+ }
+}

@@ -23,3 +23,12 @@ export const FailImg: React.FC = () => (
     <Img src={staticFile("does-not-exist.png")} />
   </AbsoluteFill>
 );
+
+/** M4 re-test of the FailDelay anomaly: where the handle is opened and its timeout come from input props. */
+export const DelayTimeout: React.FC<{ where: "state" | "effect"; timeout: number }> = ({ where, timeout }) => {
+  useState(() => (where === "state" ? delayRender("probe-state", { timeoutInMilliseconds: timeout }) : null));
+  React.useEffect(() => {
+    if (where === "effect") delayRender("probe-effect", { timeoutInMilliseconds: timeout });
+  }, [where, timeout]);
+  return <AbsoluteFill style={{ background: "#004" }} />;
+};

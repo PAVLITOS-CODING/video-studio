@@ -77,3 +77,15 @@ a browser `<video>` element is never trusted for final renders. Only the live pr
 ## Still open
 `trimAfter` / `durationInFrames` on media, audio from OffthreadVideo itself, `loop` on Audio, `transparent` OffthreadVideo
 input, VFR sources, seeking deep into long files (accuracy + time), corrupt files, remote URLs, `@remotion/media` `<Video>`.
+
+## EXP-MEDIA-03 — colour of untagged video (M6, 2026-12-10)
+
+Black-box comparison through the Comparison Lab (`jobs/lab-types`, `clip` scene): a 1280×720 `yuv420p` H.264 clip with
+**no colour tags** (made with FFmpeg `testsrc2`, BT.601 matrix at encode time). The old renderer shows its colour bars
+slightly desaturated (pure red appears as about (255, 20, 0)). This matches decoding with the **BT.709** matrix in TV range.
+Decoding with BT.601 gives pure colours and fails the lab (clip SSIM 0.968, PSNR 27.0 dB). With BT.709 it passes
+(SSIM 0.989, PSNR 41.1 dB).
+
+Rule used by our engine (`engine/node/video.mjs`): a source's own `color_space`/`color_range` tags are honoured, and an
+untagged source is read as BT.709 TV range. Not yet measured: untagged SD (≤ 576 lines) sources. Some players use BT.601
+for those; this is open, and our app's clips are phone/HD footage.

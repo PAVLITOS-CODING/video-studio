@@ -68,6 +68,10 @@ Additional rules derived:
 6. `useVideoConfig().durationInFrames` = the innermost *finite* window, clipped by ancestors (nestInf: 18).
 7. `useVideoConfig()` width/height come from the nearest Sequence that sets them.
 8. Series offset shifts the item and every later item; negative offsets overlap.
+9. (M6, from the same data) inside a Sequence with `trimBefore`, `durationInFrames` = window + trimBefore (seqTrim: 10 + 5 = 15),
+   so the local frame always stays below it.
+10. (M6, from the same data) inside a Loop, `durationInFrames` = the pass length, cut by what is left of the parent in the
+   last pass (loopIter on frames 42–44 of 45: 3).
 
 AC-TIME-4: our engine reproduces every probe table in `experiments.timing2` exactly.
 

@@ -1,0 +1,90 @@
+{
+ "date": "2026-12-10T08:44:44.852Z",
+ "frames": 180,
+ "results": {
+  "bf-procs-2-j80": {
+   "n": 2,
+   "mode": "procs",
+   "method": "beginframe",
+   "fps": 29.1,
+   "setupMs": 632,
+   "avgKB": 63,
+   "peakMB": 813
+  },
+  "bf-tabs-1-j80": {
+   "n": 1,
+   "mode": "tabs",
+   "method": "beginframe",
+   "fps": 16.9,
+   "setupMs": 276,
+   "avgKB": 63,
+   "peakMB": 386
+  },
+  "bf-procs-4-j80": {
+   "n": 4,
+   "mode": "procs",
+   "method": "beginframe",
+   "fps": 37.9,
+   "setupMs": 981,
+   "avgKB": 63,
+   "peakMB": 1647
+  },
+  "bf-procs-6-j80": {
+   "n": 6,
+   "mode": "procs",
+   "method": "beginframe",
+   "fps": 46.2,
+   "setupMs": 1460,
+   "avgKB": 63,
+   "peakMB": 2511
+  },
+  "ss-tabs-4-j80": {
+   "n": 4,
+   "mode": "tabs",
+   "method": "screenshot",
+   "fps": 13.2,
+   "setupMs": 449,
+   "avgKB": 63,
+   "peakMB": 873
+  },
+  "ss-procs-4-j80": {
+   "n": 4,
+   "mode": "procs",
+   "method": "screenshot",
+   "fps": 21.8,
+   "setupMs": 1022,
+   "avgKB": 63,
+   "peakMB": 1705
+  },
+  "bf-procs-4-j95": {
+   "n": 4,
+   "mode": "procs",
+   "method": "beginframe",
+   "fps": 35.6,
+   "setupMs": 1040,
+   "avgKB": 142,
+   "peakMB": 1656
+  },
+  "bf-procs-4-j80-gpu": {
+   "n": 4,
+   "mode": "procs",
+   "method": "beginframe",
+   "fps": 52,
+   "setupMs": 1505,
+   "avgKB": 63,
+   "peakMB": 1913
+  },
+  "ss-tabs-4-j80-gpu": {
+   "n": 4,
+   "mode": "tabs",
+   "method": "screenshot",
+   "fps": 31.4,
+   "setupMs": 524,
+   "avgKB": 63,
+   "peakMB": 843
+  },
+  "bf-tabs-2-j80": {
+   "error": "hang: two BeginFrame-controlled tabs in one browser stop producing frames (2 runs on 2026-12-09, 1 on 2026-12-10, killed after 120 s)"
+  }
+ }
+}

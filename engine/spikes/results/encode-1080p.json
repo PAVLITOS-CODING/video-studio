@@ -1,0 +1,220 @@
+{
+ "date": "2026-12-10T08:46:38.774Z",
+ "ffmpeg": "ffmpeg version 9.0.2-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers\r",
+ "frames": 300,
+ "size": "1920x1080",
+ "capture": {
+  "jpeg90": {
+   "ms": 16869,
+   "MB": 28.5
+  }
+ },
+ "encoders": {
+  "x264-medium-crf18": {
+   "ms": 4132,
+   "fps": 72.6,
+   "MB": 2.94,
+   "stream": {
+    "codec_name": "h264",
+    "profile": "High",
+    "pix_fmt": "yuv420p",
+    "color_range": "tv",
+    "color_space": "bt709",
+    "nb_frames": "300",
+    "side_data_list": [
+     {}
+    ]
+   }
+  },
+  "x264-veryfast-crf18": {
+   "ms": 2833,
+   "fps": 105.9,
+   "MB": 2.68,
+   "stream": {
+    "codec_name": "h264",
+    "profile": "High",
+    "pix_fmt": "yuv420p",
+    "color_range": "tv",
+    "color_space": "bt709",
+    "nb_frames": "300",
+    "side_data_list": [
+     {}
+    ]
+   }
+  },
+  "qsv-q20": {
+   "ms": 2520,
+   "fps": 119.1,
+   "MB": 2.09,
+   "stream": {
+    "codec_name": "h264",
+    "profile": "High",
+    "pix_fmt": "yuv420p",
+    "color_range": "tv",
+    "color_space": "bt709",
+    "nb_frames": "300",
+    "side_data_list": [
+     {}
+    ]
+   }
+  },
+  "qsv-q20-veryslow": {
+   "ms": 2343,
+   "fps": 128,
+   "MB": 2.03,
+   "stream": {
+    "codec_name": "h264",
+    "profile": "High",
+    "pix_fmt": "yuv420p",
+    "color_range": "tv",
+    "color_space": "bt709",
+    "nb_frames": "300",
+    "side_data_list": [
+     {}
+    ]
+   }
+  }
+ },
+ "colour": {
+  "x264-medium-crf18": {
+   "maxErr": 1,
+   "got": [
+    [
+     255,
+     1,
+     0
+    ],
+    [
+     0,
+     255,
+     1
+    ],
+    [
+     1,
+     0,
+     255
+    ],
+    [
+     57,
+     91,
+     218
+    ],
+    [
+     255,
+     92,
+     139
+    ],
+    [
+     128,
+     128,
+     128
+    ]
+   ]
+  },
+  "x264-veryfast-crf18": {
+   "maxErr": 1,
+   "got": [
+    [
+     255,
+     1,
+     0
+    ],
+    [
+     0,
+     255,
+     1
+    ],
+    [
+     1,
+     0,
+     255
+    ],
+    [
+     57,
+     91,
+     218
+    ],
+    [
+     255,
+     92,
+     139
+    ],
+    [
+     128,
+     128,
+     128
+    ]
+   ]
+  },
+  "qsv-q20": {
+   "maxErr": 1,
+   "got": [
+    [
+     255,
+     1,
+     0
+    ],
+    [
+     0,
+     255,
+     1
+    ],
+    [
+     1,
+     0,
+     255
+    ],
+    [
+     57,
+     91,
+     218
+    ],
+    [
+     255,
+     92,
+     139
+    ],
+    [
+     128,
+     128,
+     128
+    ]
+   ]
+  },
+  "qsv-q20-veryslow": {
+   "maxErr": 1,
+   "got": [
+    [
+     255,
+     1,
+     0
+    ],
+    [
+     0,
+     255,
+     1
+    ],
+    [
+     1,
+     0,
+     255
+    ],
+    [
+     57,
+     91,
+     218
+    ],
+    [
+     255,
+     92,
+     139
+    ],
+    [
+     128,
+     128,
+     128
+    ]
+   ]
+  }
+ }
+}

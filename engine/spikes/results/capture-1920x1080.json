@@ -1,0 +1,14 @@
+{
+ "date": "2026-12-09T00:00:00.000Z",
+ "note": "Chrome Headless Shell 159 (Playwright build in tools/motion). Values restored by hand from the 2026-12-09 run after an accidental single-mode rerun overwrote the file.",
+ "frames": 90, "width": 1920, "height": 1080,
+ "modes": {
+  "png": {"msPerFrame":442.9,"fps":2.3,"msSetFrame":1.6,"msCapture":439.2,"avgKB":892,"frame45Stable":true,"uniqueFrames":90},
+  "png-fast": {"msPerFrame":243.2,"fps":4.1,"msSetFrame":2.5,"msCapture":236.5,"avgKB":1568,"frame45Stable":true,"uniqueFrames":90},
+  "jpeg80": {"msPerFrame":97.1,"fps":10.3,"msSetFrame":1.1,"msCapture":95.8,"avgKB":61,"frame45Stable":true,"uniqueFrames":90},
+  "jpeg80-fast": {"msPerFrame":93.8,"fps":10.7,"msSetFrame":1.1,"msCapture":92.6,"avgKB":61,"frame45Stable":true,"uniqueFrames":90},
+  "webp-lossless": {"msPerFrame":1197.8,"fps":0.8,"msSetFrame":1.3,"msCapture":1195.2,"avgKB":544,"frame45Stable":true,"uniqueFrames":90},
+  "beginframe-png": {"msPerFrame":402.4,"fps":2.5,"avgKB":892,"framesWithoutDamage":0,"frame45Stable":true,"uniqueFrames":90},
+  "beginframe-jpeg80": {"msPerFrame":51.1,"fps":19.6,"avgKB":61,"framesWithoutDamage":0,"frame45Stable":true,"uniqueFrames":90}
+ }
+}

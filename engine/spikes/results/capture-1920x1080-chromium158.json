@@ -1,0 +1,69 @@
+{
+ "date": "2026-12-07T12:34:58.556Z",
+ "frames": 90,
+ "width": 1920,
+ "height": 1080,
+ "modes": {
+  "png": {
+   "msPerFrame": 491.4,
+   "fps": 2,
+   "msSetFrame": 3.5,
+   "msCapture": 485.5,
+   "avgKB": 892,
+   "frame45Stable": true,
+   "uniqueFrames": 90
+  },
+  "png-fast": {
+   "msPerFrame": 221,
+   "fps": 4.5,
+   "msSetFrame": 1.8,
+   "msCapture": 215.4,
+   "avgKB": 1568,
+   "frame45Stable": true,
+   "uniqueFrames": 90
+  },
+  "jpeg80": {
+   "msPerFrame": 112.8,
+   "fps": 8.9,
+   "msSetFrame": 1.4,
+   "msCapture": 111.2,
+   "avgKB": 61,
+   "frame45Stable": true,
+   "uniqueFrames": 90
+  },
+  "jpeg80-fast": {
+   "msPerFrame": 105.1,
+   "fps": 9.5,
+   "msSetFrame": 1.4,
+   "msCapture": 103.5,
+   "avgKB": 61,
+   "frame45Stable": true,
+   "uniqueFrames": 90
+  },
+  "webp-lossless": {
+   "msPerFrame": 1274.2,
+   "fps": 0.8,
+   "msSetFrame": 1.5,
+   "msCapture": 1271.3,
+   "avgKB": 544,
+   "frame45Stable": true,
+   "uniqueFrames": 90
+  },
+  "beginframe-png": {
+   "msPerFrame": 431,
+   "fps": 2.3,
+   "avgKB": 892,
+   "framesWithoutDamage": 0,
+   "frame45Stable": true,
+   "uniqueFrames": 90
+  },
+  "beginframe-jpeg80": {
+   "msPerFrame": 58.3,
+   "fps": 17.2,
+   "avgKB": 61,
+   "framesWithoutDamage": 0,
+   "frame45Stable": true,
+   "uniqueFrames": 90
+  }
+ }
+}
