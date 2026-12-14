@@ -49,10 +49,13 @@ export function doctor() {
   const add = (id, label, ok, fix) => checks.push({ id, label, ok: Boolean(ok), fix: ok ? "" : fix });
   add("node", "Node.js", true, "");
   add("ffmpeg", "FFmpeg (video/audio tool)", which("ffmpeg"), "Run Install.bat again.");
-  add("remotion", "Video engine (Remotion)", fs.existsSync(path.join(REMOTION_DIR, "node_modules", "remotion")), "Run Install.bat again.");
+  // online studio (docs/SERVER.md): story videos are off until the native engine replaces Remotion, and Claude is the API
+  const online = process.env.STUDIO_SERVER === "1";
+  if (!online || process.env.STUDIO_STORY === "on") add("remotion", "Video engine (Remotion)", fs.existsSync(path.join(REMOTION_DIR, "node_modules", "remotion")), "Run Install.bat again.");
   add("tts", "Voice engine (Kokoro)", fs.existsSync(TTS_PY) && kokoroModelsPresent(), "Run Install.bat again.");
   add("gen", "AI studio packages (fal.ai, Claude API)", fs.existsSync(path.join(ROOT, "studio", "node_modules", "@fal-ai", "client")) && fs.existsSync(path.join(ROOT, "studio", "node_modules", "@anthropic-ai", "sdk")), "Run Install.bat again.");
-  add("claude", "Claude Code (writes the script)", which("claude"), "Run Install.bat again, then sign in to Claude when asked.");
+  if (online) add("claude", "Claude API key (writes the scripts)", Boolean(process.env.ANTHROPIC_API_KEY), "The administrator adds ANTHROPIC_API_KEY to /etc/xflow-studio/studio.env and restarts the studio.");
+  else add("claude", "Claude Code (writes the script)", which("claude"), "Run Install.bat again, then sign in to Claude when asked.");
   const cv = fs.existsSync(TTS_PY) && spawnSync(TTS_PY, ["-I", "-c", "import cv2, numpy"], { windowsHide: true }).status === 0;
   add("animate", "Letter animations (OpenCV)", cv, "Run Install.bat again (it installs the animation tools).");
   // motion design (studio/MOTION.md)
@@ -62,7 +65,8 @@ export function doctor() {
   const mt = path.join(ROOT, "tools", "motion");
   const lock = (() => {
     try {
-      return JSON.parse(fs.readFileSync(path.join(mt, "chromium.lock.json"), "utf8")).files[process.platform]?.path;
+      const local = path.join(mt, "browsers", "local-lock.json");
+      return JSON.parse(fs.readFileSync(path.join(mt, "chromium.lock.json"), "utf8")).files[process.platform]?.path ?? (fs.existsSync(local) ? JSON.parse(fs.readFileSync(local, "utf8")).files?.[process.platform]?.path : null);
     } catch {
       return null;
     }

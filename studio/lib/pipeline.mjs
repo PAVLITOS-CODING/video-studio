@@ -7,10 +7,12 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { concurrency, DEFAULT_MUSIC, REMOTION_DIR, requireRemotion, TTS_PY, ROOT } from "./env.mjs";
 import { prepareAnimations } from "./animate.mjs";
+import { isAnimateOnly, renderAnimateOnly } from "./animateonly.mjs";
 import { prepareLogos3d } from "./logos3d.mjs";
 import { prepareProducts } from "./product.mjs";
 import { buildProps, estimateSeconds, toSrt } from "./timeline.mjs";
 import { finishAvailable, finishVideo } from "./finish.mjs";
+import { generateMusic } from "./music.mjs";
 import { validateVideo } from "./validate.mjs";
 
 const noop = () => {};
@@ -163,6 +165,15 @@ async function makeAudio(video, props, voiceSeconds, work, jobDir, emit) {
   let music = null;
   if (video.music === true && fs.existsSync(DEFAULT_MUSIC)) music = DEFAULT_MUSIC;
   else if (typeof video.music === "string") music = path.join(jobDir, "assets", video.music);
+  else if (video.music && typeof video.music === "object") {
+    try {
+      music = await generateMusic(video.music, total, work, emit);
+    } catch (e) {
+      emit({ stage: "music", pct: 1, msg: `Music could not be composed, using the default music instead (${e.message.split("\n")[0]})` });
+      music = fs.existsSync(DEFAULT_MUSIC) ? DEFAULT_MUSIC : null;
+    }
+    emit({ stage: "audio", pct: 0.5, msg: "Mixing voice and music" });
+  }
 
   const T = total.toFixed(2);
   const voiceChain = "aformat=sample_rates=48000:channel_layouts=mono,highpass=f=75,acompressor=threshold=0.09:ratio=3:attack=6:release=140:makeup=2,equalizer=f=3200:t=q:w=1.0:g=2";
@@ -185,6 +196,15 @@ async function makeAudio(video, props, voiceSeconds, work, jobDir, emit) {
   return out;
 }
 
+/** jobs/<id>/output/<title-slug>-<yyyymmddhhmm> (a new name per build, so finished exports are never overwritten). */
+function outputBase(jobDir, video) {
+  const slug = (video.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "video").slice(0, 50);
+  const outDir = path.join(jobDir, "output");
+  fs.mkdirSync(outDir, { recursive: true });
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+  return path.join(outDir, `${slug}-${stamp}`);
+}
+
 export async function build(jobDir, emit = noop, opts = {}) {
   const renderer = rendererOf(opts);
   const { errors, warnings, video } = loadJob(jobDir);
@@ -197,6 +217,13 @@ export async function build(jobDir, emit = noop, opts = {}) {
   await prepareLogos3d(props, jobDir, pub, emit);
   await prepareProducts(props, jobDir, pub, emit);
   fs.writeFileSync(path.join(work, "props.json"), JSON.stringify(props, null, 1));
+  if (isAnimateOnly(video)) {
+    // only an animated photo: FFmpeg puts it together, no video engine needed (see animateonly.mjs)
+    const base = outputBase(jobDir, video);
+    const seconds = await renderAnimateOnly(props, pub, base, emit);
+    emit({ stage: "finish", pct: 1, msg: "Done" });
+    return { video: `${base}.mp4`, srt: `${base}.srt`, thumbnail: `${base}.jpg`, seconds, warnings };
+  }
   const mix = await makeAudio(video, props, voiceSeconds, work, jobDir, emit);
 
   const silent = path.join(work, "silent.mp4");
@@ -237,11 +264,7 @@ export async function build(jobDir, emit = noop, opts = {}) {
   }
 
   emit({ stage: "finish", pct: 0, msg: "Finishing the file" });
-  const slug = (video.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "video").slice(0, 50);
-  const outDir = path.join(jobDir, "output");
-  fs.mkdirSync(outDir, { recursive: true });
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
-  const base = path.join(outDir, `${slug}-${stamp}`);
+  const base = outputBase(jobDir, video);
   // Remotion's JPEG frames are full-range; convert to broadcast range so colours match everywhere.
   // The native engine already writes broadcast range (BT.709 TV), so its picture is only muxed with the audio.
   if (finished || renderer === "native") {

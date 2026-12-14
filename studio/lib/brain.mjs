@@ -14,8 +14,15 @@ export function guideFor(kind) {
 }
 const INSTRUCTION = "Follow the instructions on stdin exactly. Reply with ONLY the JSON object for video.json: no explanation, no code fence, and do not use any tools.";
 
-/** `instruction` is the short command line text, `args` extra flags (e.g. ["--allowedTools", "Read"] to let Claude look at an image), `cwd` where it runs. */
-export function callClaude(prompt, { timeoutMs = 240000, instruction = INSTRUCTION, args = [], cwd } = {}) {
+/**
+ * `instruction` is the short command line text, `args` extra flags (e.g. ["--allowedTools", "Read"] to let Claude look at an image), `cwd` where it runs.
+ * On the online server (STUDIO_CLAUDE=api) the same request goes to the Claude API with the studio's API key instead.
+ */
+export async function callClaude(prompt, { timeoutMs = 240000, instruction = INSTRUCTION, args = [], cwd } = {}) {
+  if (process.env.STUDIO_CLAUDE === "api") {
+    const { callClaudeApi } = await import("./claudeapi.mjs");
+    return callClaudeApi(prompt, { timeoutMs, instruction, args, cwd });
+  }
   return new Promise((resolve, reject) => {
     // On Windows `claude` is a .cmd shim, so it needs a shell; the instruction is quoted because the shell splits on spaces.
     const win = process.platform === "win32";

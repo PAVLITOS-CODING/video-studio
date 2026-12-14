@@ -40,7 +40,7 @@ function client() {
   return new Anthropic({ apiKey: key, maxRetries: 2, timeout: 180000 });
 }
 
-function costOf(model, u) {
+export function costOf(model, u) {
   const p = PRICES[model] ?? PRICES["claude-opus-5-5"];
   const cacheWrite = u.cache_creation_input_tokens ?? 0;
   const cacheRead = u.cache_read_input_tokens ?? 0;

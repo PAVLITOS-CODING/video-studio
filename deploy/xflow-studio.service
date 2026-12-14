@@ -1,0 +1,32 @@
+[Unit]
+Description=xFlow Studio (online video studio, studio.xflow.gr)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=studio
+Group=studio
+WorkingDirectory=/opt/xflow-studio/app
+EnvironmentFile=/etc/xflow-studio/studio.env
+Environment=NODE_ENV=production
+Environment=HOME=/opt/xflow-studio
+ExecStart=/usr/bin/node studio/ui/server.mjs
+Restart=on-failure
+RestartSec=5
+# a long render may take a while to stop
+TimeoutStopSec=30
+
+# hardening: the studio only writes inside its own folder and /tmp
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/xflow-studio
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

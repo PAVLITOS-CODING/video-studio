@@ -135,6 +135,8 @@ export function createQuote(spec) {
   const test = Boolean(spec.test);
   const settings = getSettings();
   if (!test && !settings.providers[model.provider]?.enabled) throw new Error(`${model.provider} is turned off in Settings.`);
+  // Google Flow runs on its owner's personal subscription (docs/LEGAL-COMPLIANCE.md B9): never on the shared online studio
+  if (!test && model.provider === "flow" && process.env.STUDIO_SERVER === "1") throw new Error("Google Flow is personal and works only in the desktop studio, not online. Choose a fal.ai model.");
   if (!test && model.priceStale) throw new Error(model.problem);
   const providerId = test ? "mock" : model.provider;
   const provider = getProvider(providerId);

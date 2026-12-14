@@ -354,3 +354,4 @@ video { width: 100%; border-radius: 18px; background: #000; max-height: 68vh; }
 .bph .bar { width: 80%; }
 .small { font-size: 12.5px; }
 .btn.small { padding: 6px 12px; font-size: 13px; }
+.side-foot .who { display: block; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: var(--soft); margin-top: 6px; text-align: center; }

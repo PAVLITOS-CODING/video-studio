@@ -1,0 +1,4 @@
+# shell scripts run on Linux servers: always LF
+*.sh text eol=lf
+*.service text eol=lf
+deploy/*.example text eol=lf

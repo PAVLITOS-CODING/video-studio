@@ -7,10 +7,11 @@ import sys
 import warnings
 
 warnings.filterwarnings("ignore")
+import torch
 import whisper
 
 vd, out = sys.argv[1], sys.argv[2]
-model = whisper.load_model("small", device="cuda")
+model = whisper.load_model("small", device="cuda" if torch.cuda.is_available() else "cpu")
 res = {}
 for f in sorted(os.listdir(vd)):
     if not f.endswith(".wav"):

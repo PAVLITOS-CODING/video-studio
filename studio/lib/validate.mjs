@@ -2,6 +2,7 @@
 // from the message alone, so keep them specific: where, what is wrong, what is allowed.
 import fs from "node:fs";
 import path from "node:path";
+import { musicGeneratorReady } from "./music.mjs";
 
 export const FORMATS = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080] };
 export const THEMES = ["warm-light", "night", "clean-blue", "tsavalos"];
@@ -82,7 +83,14 @@ export function validateVideo(raw, { jobDir } = {}) {
   }
   if (!(typeof v.voice === "string" && /^(af|am|bf|bm)_[a-z]+$/.test(v.voice))) err(`"voice" must look like "af_heart" (af/am = US female/male, bf/bm = UK female/male).`);
   if (!isNum(v.speed) || v.speed < 0.7 || v.speed > 1.3) err('"speed" must be a number between 0.7 and 1.3.');
-  if (!(typeof v.music === "boolean" || isStr(v.music))) err('"music" must be true, false, or a file name from assets/.');
+  if (v.music && typeof v.music === "object" && !Array.isArray(v.music)) {
+    const m = v.music;
+    const extra = Object.keys(m).filter((k) => !["style", "bpm", "seed"].includes(k));
+    if (extra.length) err(`"music" (generated) only takes "style", "bpm" and "seed" (unknown: ${extra.join(", ")}).`);
+    if (!(isStr(m.style) && m.style.trim().length >= 3 && m.style.length <= 300)) err('"music.style" must describe the music in 3-300 characters, e.g. "upbeat light electronic, warm pads".');
+    if (m.bpm !== undefined && !(Number.isInteger(m.bpm) && m.bpm >= 60 && m.bpm <= 180)) err('"music.bpm" must be a whole number between 60 and 180.');
+    if (m.seed !== undefined && !(Number.isInteger(m.seed) && m.seed >= 0)) err('"music.seed" must be a whole number of 0 or more.');
+  } else if (!(typeof v.music === "boolean" || isStr(v.music))) err('"music" must be true, false, a file name from assets/, or {"style": "...", "bpm": 120} to compose new music.');
   if (typeof v.captions !== "boolean") err('"captions" must be true or false.');
   if (!(v.finish === false || FINISH_LOOKS.includes(v.finish))) err(`"finish" must be false or one of ${FINISH_LOOKS.map((x) => JSON.stringify(x)).join(", ")} (got ${JSON.stringify(v.finish)}).`);
 
@@ -302,6 +310,9 @@ export function validateVideo(raw, { jobDir } = {}) {
   if (typeof v.music === "string" && jobDir && !fs.existsSync(path.join(jobDir, "assets", v.music))) {
     warn(`Music file "${v.music}" was not found in assets/; the default music is used.`);
     v.music = true;
+  }
+  if (v.music && typeof v.music === "object" && !errors.length && !musicGeneratorReady()) {
+    warn('The music generator (ACE-Step) is not installed on this PC, so the default music is used. Install it with scripts\\install-ace-step.ps1.');
   }
   return { errors, warnings, video: errors.length ? null : v };
 }

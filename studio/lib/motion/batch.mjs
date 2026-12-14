@@ -29,7 +29,7 @@ export function listBatches() {
 }
 
 /** files: reference video paths (copied into the batch folder so the queue survives the originals moving). */
-export function createBatch(files, { mode = "each", about = "", accent = null, format = "auto", song = null, notes = "", autoApprove = false, states = [], parallel = 1 } = {}) {
+export function createBatch(files, { mode = "each", about = "", accent = null, format = "auto", song = null, notes = "", autoApprove = false, states = [], parallel = 1, owner = null } = {}) {
   const vids = files.filter((f) => VIDEO.test(f) && fs.existsSync(f));
   if (!vids.length) throw new Error("No reference videos (.mp4, .mov, .webm, .mkv) were given.");
   const id = `${new Date().toISOString().slice(0, 10)}-batch-${crypto.randomBytes(3).toString("hex")}`;
@@ -48,7 +48,7 @@ export function createBatch(files, { mode = "each", about = "", accent = null, f
     songCopy = path.join(dir, `song${path.extname(song).toLowerCase()}`);
     fs.copyFileSync(song, songCopy);
   }
-  const b = { id, createdAt: Date.now(), mode: mode === "mix" ? "mix" : "each", status: "queued", parallel: Math.max(1, Math.min(2, Number(parallel) || 1)), options: { about, accent, format, song: songCopy, notes, autoApprove: Boolean(autoApprove), states }, items, mixJob: null };
+  const b = { id, owner, createdAt: Date.now(), mode: mode === "mix" ? "mix" : "each", status: "queued", parallel: Math.max(1, Math.min(2, Number(parallel) || 1)), options: { about, accent, format, song: songCopy, notes, autoApprove: Boolean(autoApprove), states }, items, mixJob: null };
   saveBatch(b);
   return b;
 }
@@ -61,7 +61,7 @@ export function createBatchFromFolder(folder, opts) {
 
 function jobFor(b, label) {
   const { id, dir } = newJobDir(JOBS_DIR, label);
-  fs.writeFileSync(path.join(dir, "job.json"), JSON.stringify({ id, kind: "motion", status: "motion", createdAt: Date.now(), title: label.startsWith("like-") ? `Like ${label.slice(5)}` : "Mix of the references", batch: b.id }, null, 1));
+  fs.writeFileSync(path.join(dir, "job.json"), JSON.stringify({ id, kind: "motion", status: "motion", createdAt: Date.now(), title: label.startsWith("like-") ? `Like ${label.slice(5)}` : "Mix of the references", batch: b.id, owner: b.owner ?? null }, null, 1));
   return { id, dir };
 }
 

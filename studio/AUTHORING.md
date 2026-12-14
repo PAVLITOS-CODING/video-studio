@@ -24,9 +24,19 @@ You turn a short brief into ONE JSON file. A program does the rest (voice, anima
 | `theme` | `warm-light` (friendly), `night` (dark, techy), `clean-blue` (corporate), `tsavalos` (deep burgundy + gold, serif headings, Greek-ready) |
 | `accent` | optional hex colour; use the brand colour if the brief has one |
 | `voice` | `af_heart` (warm US woman, default), `af_bella`, `af_nicole`, `am_michael` (US man), `am_adam`, `bf_emma` (UK woman), `bm_george` (UK man) |
-| `music` | `true` = default background music, `false` = none, or a file name from assets |
+| `music` | `true` = default background music, `false` = none, a file name from assets, or `{"style": "...", "bpm": 120}` to compose new music (see below) |
 | `finish` | optional polish pass through xFlow, exported at 60 fps: `false` (default), `"clean"` (60 fps only), `"film"` (warm highlight halo, soft corners), `"glow"` (soft bloom). Skipped with a warning if xFlow is not installed |
 | `brand.logo` | only if a logo file was provided in the brief's file list |
+
+### Composed music
+
+`"music": {"style": "upbeat light electronic, warm pads, optimistic", "bpm": 120, "seed": 42}` composes an original instrumental on this PC (ACE-Step 1.5, free to use, MIT). It is as long as the video, so it never loops.
+
+- `style`: the genre, instruments and mood in plain English, 3-300 characters. No artist or song names. Vocals are never added.
+- `bpm`: 60-180, default 110. About 90-100 is calm, 110-120 is upbeat, 128 and up is energetic.
+- `seed`: optional whole number; another seed gives another track in the same style.
+- Use it only when the person asks for original, new or custom music, or a tempo. It is slow without a graphics card (about 8 seconds of computer time per second of music, so a one-minute video adds about 9 minutes). The same style, bpm, seed and length is reused, not composed again.
+- If the generator is not installed, the default music is used and validate says so.
 
 ## Scene types
 

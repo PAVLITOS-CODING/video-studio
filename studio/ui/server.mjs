@@ -16,16 +16,56 @@ import { startEngine } from "../gen/engine.mjs";
 import { motionRunner, paths as motionPaths, readState as motionState, writeBrief as writeMotionBrief } from "../lib/motion/pipeline.mjs";
 import { approveBatch, BATCH_DIR, batchRunner, createBatch, listBatches, readBatch, summaryHtml } from "../lib/motion/batch.mjs";
 import { DATA_DIR } from "../lib/motion/reference.mjs";
+import { checkServerConfig, identify, mayAccess, serverConfig } from "./access.mjs";
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 const PORT = Number(process.env.PORT ?? 4173);
 fs.mkdirSync(JOBS_DIR, { recursive: true });
+
+// Online mode (studio.xflow.gr, see access.mjs and docs/SERVER.md). Off on the desktop.
+const SERVER = serverConfig();
+const missingConfig = checkServerConfig(SERVER);
+if (missingConfig.length) {
+  console.error(`Online mode (STUDIO_SERVER=1) needs these settings in the environment:\n- ${missingConfig.join("\n- ")}`);
+  process.exit(1);
+}
+if (SERVER.on) process.env.STUDIO_CLAUDE = "api"; // other people's videos never run on a personal Claude subscription
+const STORY_OFF = "Story videos are not available online yet (they wait for the studio's own video engine). Photo animations and motion design work.";
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".ico": "image/x-icon", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".mp4": "video/mp4", ".mov": "video/quicktime", ".m4v": "video/mp4", ".webm": "video/webm", ".mkv": "video/x-matroska", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".srt": "text/plain; charset=utf-8", ".json": "application/json", ".ttf": "font/ttf", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".gif": "image/gif" };
 const VOICES = { af_heart: "Warm US woman", af_bella: "Bright US woman", af_nicole: "Calm US woman", am_michael: "Friendly US man", am_adam: "Deep US man", bf_emma: "UK woman", bm_george: "UK man" };
 
 let busy = null; // id of the job currently being worked on
 const jobFile = (id) => path.join(JOBS_DIR, id, "job.json");
+
+// One video is made at a time (the PC/server has one set of CPU cores); the others wait in line in order.
+const line = []; // [{ id, fn }]
+const waiting = (id) => line.some((x) => x.id === id);
+const inWork = (id) => busy === id || waiting(id);
+function tellLine() {
+  line.forEach((x, i) => patchJob(x.id, { progress: { stage: "queue", pct: 0, msg: i === 0 ? "Waiting: your video is next" : `Waiting: ${i} videos before yours` } }));
+}
+function runNext() {
+  const next = line.shift();
+  if (!next) return;
+  busy = next.id;
+  tellLine();
+  Promise.resolve()
+    .then(next.fn)
+    .catch((e) => patchJob(next.id, { status: "error", error: e.message, progress: null }))
+    .finally(() => {
+      busy = null;
+      runNext();
+    });
+}
+/** Queues work on a job. `status` is shown while it waits (so the page keeps polling). */
+function schedule(id, fn, status) {
+  if (inWork(id)) throw Object.assign(new Error("This video is already being made or waiting in line."), { status: 409 });
+  line.push({ id, fn });
+  if (status) patchJob(id, { status, error: null });
+  if (busy) tellLine();
+  else runNext();
+}
 const readJob = (id) => (fs.existsSync(jobFile(id)) ? readJson(jobFile(id)) : null);
 const saveJob = (job) => fs.writeFileSync(jobFile(job.id), JSON.stringify(job, null, 1));
 function patchJob(id, p) {
@@ -38,7 +78,8 @@ const validId = (id) => /^[a-z0-9-]+$/.test(id ?? "") && fs.existsSync(path.join
 
 function runCli(id, cmd, extra = []) {
   return new Promise((resolve, reject) => {
-    const p = spawn(process.execPath, [path.join(ROOT, "studio", "cli.mjs"), cmd, path.join(JOBS_DIR, id), ...extra, "--json"], { cwd: ROOT, windowsHide: true });
+    const owner = readJob(id)?.owner ?? "";
+    const p = spawn(process.execPath, [path.join(ROOT, "studio", "cli.mjs"), cmd, path.join(JOBS_DIR, id), ...extra, "--json"], { cwd: ROOT, windowsHide: true, env: { ...process.env, STUDIO_USER: owner } });
     let result = null;
     let errMsg = null;
     let buf = "";
@@ -70,8 +111,6 @@ async function writeAndPreview(id, prompt, force) {
     patchJob(id, { status: "review", previews: r.scenes.map((s) => ({ id: s.id, type: s.type })), seconds: r.seconds, progress: null, previewAt: Date.now() });
   } catch (e) {
     patchJob(id, { status: "error", error: e.message, progress: null });
-  } finally {
-    busy = null;
   }
 }
 
@@ -97,8 +136,6 @@ async function editJob(id) {
     patchJob(id, { editor: r.project, progress: null });
   } catch (e) {
     patchJob(id, { editorError: e.message, progress: null });
-  } finally {
-    busy = null;
   }
 }
 
@@ -111,8 +148,6 @@ async function buildJob(id) {
     patchJob(id, { status: "done", outputs, progress: null });
   } catch (e) {
     patchJob(id, { status: "error", error: e.message, progress: null });
-  } finally {
-    busy = null;
   }
 }
 
@@ -122,7 +157,7 @@ const MOTION_STATUS = { "plan-review": "review", "stills-review": "review", done
 function motionLive(dir, job) {
   const run = motionRunner(dir);
   if (run) return { status: "motion-working", progress: { stage: run.stage, pct: run.pct, msg: run.msg } };
-  if (busy === job.id) return { status: "motion-working", progress: job.progress ?? null };
+  if (inWork(job.id)) return { status: "motion-working", progress: job.progress ?? null };
   const s = motionState(dir);
   return { status: MOTION_STATUS[s.stage] ?? "motion-stopped", progress: null, error: s.error ?? job.error ?? null };
 }
@@ -136,8 +171,6 @@ async function motionRun(id, extra = []) {
     patchJob(id, { status: MOTION_STATUS[s.stage] ?? "motion-working", error: s.error ?? null, progress: null, title: readJob(id).title });
   } catch (e) {
     patchJob(id, { status: "error", error: e.message, progress: null });
-  } finally {
-    busy = null;
   }
 }
 
@@ -261,25 +294,27 @@ function autoFormat(files) {
   return r < 0.85 ? "9:16" : r < 1.18 ? "1:1" : "16:9";
 }
 
-function listJobs() {
+function listJobs(user) {
   return fs
     .readdirSync(JOBS_DIR)
     .filter((d) => fs.existsSync(jobFile(d)))
     .map((d) => readJob(d))
-    .filter((j) => j && j.id && j.status && j.status !== "draft")
+    .filter((j) => j && j.id && j.status && j.status !== "draft" && mayAccess(user, j.owner))
     .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
     .map((j) => {
       const outs = j.kind === "motion" ? motionState(path.join(JOBS_DIR, j.id)).outputs : j.outputs;
       const status = j.kind === "motion" ? motionLive(path.join(JOBS_DIR, j.id), j).status : j.status;
-      return { id: j.id, kind: j.kind ?? null, title: j.title ?? j.brief?.about?.slice(0, 50) ?? j.id, status, createdAt: j.createdAt, thumb: outs?.length ? outs[outs.length - 1].thumbnail : null };
+      return { id: j.id, kind: j.kind ?? null, title: j.title ?? j.brief?.about?.slice(0, 50) ?? j.id, status, createdAt: j.createdAt, owner: j.owner ?? null, thumb: outs?.length ? outs[outs.length - 1].thumbnail : null };
     });
 }
 
 /** The AI engine spends money: only this page may call it (blocks other websites and DNS-rebinding tricks). */
 function sameOrigin(req) {
-  const hostOk = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host ?? "");
+  const host = String(req.headers.host ?? "").toLowerCase();
   const origin = req.headers.origin;
-  const originOk = !origin || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) && new URL(origin).port === String(PORT);
+  const online = SERVER.on && host === SERVER.host;
+  const hostOk = online || /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host);
+  const originOk = !origin || (online ? origin.toLowerCase() === `https://${SERVER.host}` : /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) && new URL(origin).port === String(PORT));
   const site = req.headers["sec-fetch-site"];
   return hostOk && originOk && (!site || site === "same-origin" || site === "none");
 }
@@ -289,9 +324,17 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     const p = decodeURIComponent(url.pathname);
+    const user = await identify(req, SERVER);
+    if (!user) return send(res, 401, `<!doctype html><meta charset="utf-8"><title>Sign in</title><p style="font:16px system-ui;margin:40px">Please open <a href="https://${SERVER.host}">https://${SERVER.host}</a> and sign in with your email.</p>`, "text/html; charset=utf-8");
+    // changes only from the studio's own page (blocks other websites)
+    if (req.method !== "GET" && !sameOrigin(req)) return send(res, 403, { error: "forbidden" });
+    const own = (id) => mayAccess(user, readJob(id)?.owner);
+    const storyOff = SERVER.on && !SERVER.story;
 
     if (p.startsWith("/api/gen/") || p.startsWith("/gen-files/") || p.startsWith("/gen-comp/")) {
       if (!sameOrigin(req)) return send(res, 403, { error: "forbidden" });
+      // the AI Studio spends the company's money and holds its keys: administrators only when online
+      if (!user.admin) return send(res, 403, { error: "The AI Studio is for administrators." });
       try {
         if (await handleGen(req, res, url, { send, readBody, receiveFile, serveFile })) return;
       } catch (e) {
@@ -300,20 +343,19 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { error: "not found" });
     }
 
-    if (req.method === "GET" && p === "/api/status") return send(res, 200, { checks: doctor(), busy, editor: editorAvailable(), voices: VOICES, jobs: listJobs() });
+    if (req.method === "GET" && p === "/api/status") return send(res, 200, { checks: doctor(), busy: busy && !own(busy) ? "another video" : busy, waiting: line.filter((x) => own(x.id)).map((x) => x.id), editor: !SERVER.on && editorAvailable(), voices: VOICES, jobs: listJobs(user), online: SERVER.on ? { email: user.email, admin: user.admin, story: SERVER.story } : null });
 
     if (req.method === "POST" && p === "/api/drafts") {
       const { id } = newJobDir(JOBS_DIR, "new");
-      saveJob({ id, status: "draft", createdAt: Date.now(), files: [] });
+      saveJob({ id, status: "draft", createdAt: Date.now(), files: [], owner: user.email });
       return send(res, 200, { id });
     }
 
     if (req.method === "POST" && p === "/api/jobs") {
-      if (busy) return send(res, 409, { error: "Another video is being made right now. Please wait until it finishes." });
+      if (storyOff) return send(res, 403, { error: STORY_OFF });
       const b = await readBody(req);
       if (!b.about || String(b.about).trim().length < 8) return send(res, 400, { error: "Please describe what the video is about." });
       const { id, dir } = newJobDir(JOBS_DIR, b.about.split(/\s+/).slice(0, 4).join(" "));
-      busy = id;
       const used = new Set();
       const files = [];
       for (const f of b.files ?? []) {
@@ -336,17 +378,16 @@ const server = http.createServer(async (req, res) => {
         accent: /^#[0-9a-fA-F]{6}$/.test(b.accent ?? "") ? b.accent : "",
         notes: b.notes ?? "",
       };
-      saveJob({ id, status: "writing", createdAt: Date.now(), brief, files, title: brief.about.slice(0, 50) });
+      saveJob({ id, status: "writing", createdAt: Date.now(), brief, files, title: brief.about.slice(0, 50), owner: user.email });
       const force = {
         top: { format: brief.format, theme: brief.theme, voice: brief.voice, captions: true, music: true, ...(brief.accent ? { accent: brief.accent } : {}) },
         brand: { ...(brief.brandName ? { name: brief.brandName } : {}), ...(logo ? { logo: logo.name } : {}) },
       };
-      writeAndPreview(id, briefPrompt(brief, files), force);
+      schedule(id, () => writeAndPreview(id, briefPrompt(brief, files), force), "writing");
       return send(res, 200, { id });
     }
 
     if (req.method === "POST" && p === "/api/animate") {
-      if (busy) return send(res, 409, { error: "Another video is being made right now. Please wait until it finishes." });
       const b = await readBody(req);
       if (!b.data || !b.name) return send(res, 400, { error: "Please choose a photo first." });
       const prompt = String(b.prompt ?? "").trim().slice(0, 600);
@@ -356,17 +397,16 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(path.join(dir, "assets", photo), Buffer.from(b.data, "base64"));
       const animate = { prompt, format: ANIMATE_FORMATS.includes(b.format) ? b.format : "9:16", seconds: Math.min(20, Math.max(6, Number(b.seconds) || 10)), photo };
       fs.writeFileSync(path.join(dir, "video.json"), JSON.stringify(animateScript(photo, animate), null, 2));
-      saveJob({ id, kind: "animate", status: "building", createdAt: Date.now(), title: prompt.slice(0, 60) || "Animated photo", animate });
-      busy = id;
-      buildJob(id);
+      saveJob({ id, kind: "animate", status: "building", createdAt: Date.now(), title: prompt.slice(0, 60) || "Animated photo", animate, owner: user.email });
+      schedule(id, () => buildJob(id), "building");
       return send(res, 200, { id });
     }
 
-    if (req.method === "GET" && p === "/api/batches") return send(res, 200, { batches: listBatches().map((b) => ({ id: b.id, mode: b.mode, status: b.status, createdAt: b.createdAt, items: b.items.length, running: batchProc?.id === b.id || Boolean(batchRunner(b)) })) });
+    if (req.method === "GET" && p === "/api/batches") return send(res, 200, { batches: listBatches().filter((b) => mayAccess(user, b.owner)).map((b) => ({ id: b.id, mode: b.mode, status: b.status, createdAt: b.createdAt, items: b.items.length, running: batchProc?.id === b.id || Boolean(batchRunner(b)) })) });
     const bm = p.match(/^\/api\/batches\/([a-z0-9-]+)(?:\/(\w+))?$/);
     if (bm) {
       const [, bid, action] = bm;
-      if (!fs.existsSync(path.join(BATCH_DIR, bid, "batch.json"))) return send(res, 404, { error: "Unknown batch." });
+      if (!fs.existsSync(path.join(BATCH_DIR, bid, "batch.json")) || !mayAccess(user, readBatch(bid).owner)) return send(res, 404, { error: "Unknown batch." });
       if (req.method === "GET" && !action) return send(res, 200, batchView(bid));
       if (req.method === "POST" && action === "approve") {
         approveBatch(bid);
@@ -390,7 +430,7 @@ const server = http.createServer(async (req, res) => {
     const m = p.match(/^\/api\/jobs\/([a-z0-9-]+)(?:\/(\w+))?$/);
     if (m) {
       const [, id, action] = m;
-      if (!validId(id)) return send(res, 404, { error: "Unknown video." });
+      if (!validId(id) || !own(id)) return send(res, 404, { error: "Unknown video." });
       const dir = path.join(JOBS_DIR, id);
 
       if (req.method === "PUT" && action === "media") {
@@ -425,7 +465,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true });
       }
       if (req.method === "POST" && action === "start") {
-        if (busy) return send(res, 409, { error: "Another video is being made right now. Please wait until it finishes." });
+        if (storyOff) return send(res, 403, { error: STORY_OFF });
         const job = readJob(id);
         if (job?.status !== "draft") return send(res, 400, { error: "This video was already started." });
         const b = await readBody(req);
@@ -456,12 +496,27 @@ const server = http.createServer(async (req, res) => {
           animate: Boolean(b.animate),
         };
         patchJob(id, { status: "writing", createdAt: Date.now(), brief, files, title: about.slice(0, 50) });
-        busy = id;
         const force = {
           top: { format: brief.format, theme: brief.theme, voice: brief.voice, captions: true, ...(music ? { music: music.name } : {}), ...(brief.accent ? { accent: brief.accent } : {}) },
           brand: { ...(brief.brandName ? { name: brief.brandName } : {}), ...(logoName ? { logo: logoName } : {}) },
         };
-        writeAndPreview(id, briefPrompt(brief, files), force);
+        schedule(id, () => writeAndPreview(id, briefPrompt(brief, files), force), "writing");
+        return send(res, 200, { id });
+      }
+
+      if (req.method === "POST" && action === "animate") {
+        // "Animate a photo" from a draft: one uploaded photo + what should move (no story engine needed)
+        const job = readJob(id);
+        if (job?.status !== "draft") return send(res, 400, { error: "This video was already started." });
+        const b = await readBody(req);
+        const photoFile = (job.files ?? []).find((x) => x.kind === "image" && x.name === path.basename(String(b.photo ?? ""))) ?? (job.files ?? []).find((x) => x.kind === "image");
+        if (!photoFile) return send(res, 400, { error: "Add a photo to animate first." });
+        const prompt = String(b.prompt ?? "").trim().slice(0, 600);
+        const format = ANIMATE_FORMATS.includes(b.format) ? b.format : autoFormat([photoFile]);
+        const animate = { prompt, format, seconds: Math.min(20, Math.max(6, Number(b.seconds) || 10)), photo: photoFile.name };
+        fs.writeFileSync(path.join(dir, "video.json"), JSON.stringify(animateScript(photoFile.name, animate), null, 2));
+        patchJob(id, { kind: "animate", status: "building", createdAt: Date.now(), title: prompt.slice(0, 60) || "Animated photo", animate });
+        schedule(id, () => buildJob(id), "building");
         return send(res, 200, { id });
       }
 
@@ -483,28 +538,24 @@ const server = http.createServer(async (req, res) => {
         };
         if (refs.length) {
           if (batchProc) return send(res, 409, { error: "Another batch is running. Wait for it to finish." });
-          const batch = createBatch(refs.map((x) => path.join(dir, "assets", x.name)), { ...opts, mode: b.mode === "mix" ? "mix" : "each", parallel: Number(b.parallel) === 2 ? 2 : 1, autoApprove: Boolean(b.autoApprove), song: song ? path.join(dir, "assets", song.name) : null });
+          const batch = createBatch(refs.map((x) => path.join(dir, "assets", x.name)), { ...opts, owner: user.email, mode: b.mode === "mix" ? "mix" : "each", parallel: Number(b.parallel) === 2 ? 2 : 1, autoApprove: Boolean(b.autoApprove), song: song ? path.join(dir, "assets", song.name) : null });
           fs.rmSync(dir, { recursive: true, force: true }); // the references now live in the batch folder
           runBatchProc(batch.id);
           return send(res, 200, { batch: batch.id });
         }
-        if (busy) return send(res, 409, { error: "Another video is being made right now. Please wait until it finishes." });
         if (opts.about.length < 4 && !opts.states.length) return send(res, 400, { error: "Describe the motion video (or list its states), or add reference videos." });
         writeMotionBrief(dir, { ...opts, format: opts.format === "auto" ? "1:1" : opts.format, song: song ? path.join(dir, "assets", song.name) : null });
         patchJob(id, { kind: "motion", status: "motion-working", createdAt: Date.now(), title: (opts.about || opts.states.join(" → ")).slice(0, 60) });
-        busy = id;
-        motionRun(id, b.autoApprove ? ["--yes"] : []);
+        schedule(id, () => motionRun(id, b.autoApprove ? ["--yes"] : []), "motion-working");
         return send(res, 200, { id });
       }
       if (req.method === "POST" && action === "motionstep") {
         const job = readJob(id);
         if (job?.kind !== "motion") return send(res, 400, { error: "This is not a motion design video." });
-        if (busy) return send(res, 409, { error: "Another video is being made right now." });
         const b = await readBody(req);
         const extra = b.action === "approve" ? ["--approve"] : b.action === "change" ? ["--change", String(b.change ?? "").trim().slice(0, 1200)] : b.action === "again" ? ["--again"] : [];
         if (b.action === "change" && !String(b.change ?? "").trim()) return send(res, 400, { error: "Tell me what to change." });
-        busy = id;
-        motionRun(id, extra);
+        schedule(id, () => motionRun(id, extra), "motion-working");
         return send(res, 200, { ok: true });
       }
 
@@ -521,7 +572,6 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ...job, script: fs.existsSync(vfile) ? readJson(vfile) : null, plan: job.kind === "animate" && fs.existsSync(sfile) ? readJson(sfile) : null });
       }
       if (req.method === "POST" && action === "reanimate") {
-        if (busy) return send(res, 409, { error: "Another video is being made right now." });
         const job = readJob(id);
         if (job?.kind !== "animate") return send(res, 400, { error: "This is not an animation." });
         const b = await readBody(req);
@@ -533,21 +583,20 @@ const server = http.createServer(async (req, res) => {
         };
         fs.writeFileSync(path.join(dir, "video.json"), JSON.stringify(animateScript(animate.photo, animate), null, 2));
         patchJob(id, { animate, title: animate.prompt.slice(0, 60) || "Animated photo" });
-        busy = id;
-        buildJob(id);
+        schedule(id, () => buildJob(id), "building");
         return send(res, 200, { ok: true });
       }
       if (req.method === "POST" && action === "revise") {
-        if (busy) return send(res, 409, { error: "Another video is being made right now." });
+        if (storyOff) return send(res, 403, { error: STORY_OFF });
         const b = await readBody(req);
         if (!b.change || !String(b.change).trim()) return send(res, 400, { error: "Tell me what to change." });
         const job = readJob(id);
-        busy = id;
         const logo = (job.files ?? []).find((f) => f.isLogo);
-        writeAndPreview(id, changePrompt(readJson(path.join(dir, "video.json")), String(b.change).trim(), job.files ?? []), {
+        const change = String(b.change).trim();
+        schedule(id, () => writeAndPreview(id, changePrompt(readJson(path.join(dir, "video.json")), change, job.files ?? []), {
           top: { format: job.brief.format, theme: job.brief.theme, voice: job.brief.voice, ...(job.brief.accent ? { accent: job.brief.accent } : {}) },
           brand: { ...(job.brief.brandName ? { name: job.brief.brandName } : {}), ...(logo ? { logo: logo.name } : {}) },
-        });
+        }), "writing");
         return send(res, 200, { ok: true });
       }
       if (req.method === "POST" && action === "scene") {
@@ -562,28 +611,26 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true });
       }
       if (req.method === "POST" && action === "build") {
-        if (busy) return send(res, 409, { error: "Another video is being made right now." });
-        busy = id;
-        buildJob(id);
+        if (storyOff && readJob(id)?.kind !== "animate") return send(res, 403, { error: STORY_OFF });
+        schedule(id, () => buildJob(id), "building");
         return send(res, 200, { ok: true });
       }
       if (req.method === "POST" && action === "editor") {
-        if (busy) return send(res, 409, { error: "Another video is being made right now." });
+        if (SERVER.on) return send(res, 400, { error: "The timeline editor (xFlow) is a desktop program; it is not available online. Download the video instead." });
         if (!editorAvailable()) return send(res, 400, { error: "The timeline editor (xFlow) is not installed on this PC." });
         if (!fs.existsSync(path.join(dir, "work", "props.json"))) return send(res, 400, { error: "Make the video first, then open it in the editor." });
         patchJob(id, { editorError: null });
-        busy = id;
-        editJob(id);
+        schedule(id, () => editJob(id));
         return send(res, 200, { ok: true });
       }
       if (req.method === "POST" && action === "open") {
         const out = path.join(dir, "output");
         fs.mkdirSync(out, { recursive: true });
-        if (process.platform === "win32") spawn("explorer.exe", [out], { detached: true, stdio: "ignore" }).unref();
+        if (!SERVER.on && process.platform === "win32") spawn("explorer.exe", [out], { detached: true, stdio: "ignore" }).unref();
         return send(res, 200, { ok: true });
       }
       if (req.method === "POST" && action === "delete") {
-        if (busy === id) return send(res, 409, { error: "This video is being made right now." });
+        if (inWork(id)) return send(res, 409, { error: "This video is being made right now." });
         fs.rmSync(dir, { recursive: true, force: true });
         return send(res, 200, { ok: true });
       }
@@ -591,7 +638,7 @@ const server = http.createServer(async (req, res) => {
 
     // job files: /files/<id>/<relative path>
     const f = p.match(/^\/files\/([a-z0-9-]+)\/(.+)$/);
-    if (req.method === "GET" && f && validId(f[1])) {
+    if (req.method === "GET" && f && validId(f[1]) && own(f[1])) {
       const base = path.join(JOBS_DIR, f[1]);
       const file = path.resolve(base, f[2]);
       const rel = path.relative(base, file);

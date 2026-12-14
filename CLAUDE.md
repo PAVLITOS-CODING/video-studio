@@ -19,6 +19,9 @@ Code: `studio/lib/motion/` (plan, htmlcheck, render, reference, batch, pipeline)
 ## AI Studio (paid cinematic clips)
 Engine in `studio/gen/` (map: `docs/AI-STUDIO.md`), pages in `studio/ui/public/gen.js`. Providers: Google Flow via the local flow-mcp (`providers/flow.mjs`, credits of the user's own subscription, personal use only), fal.ai (money), mock. Rules: no paid generation (money or Flow credits) without an approved quote; never resend a submit whose answer was lost; never show mock output as real; keys only via `studio/gen/core/secrets.mjs` (never in the browser, repo or installer); the AI Director uses the Claude API key, never `claude -p`. Check with `node --test "studio/gen/test/*.test.mjs"`. Legal blockers: `docs/LEGAL-COMPLIANCE.md`.
 
+## Online studio (studio.xflow.gr)
+Same web UI on a Linux server for the user + colleagues: `STUDIO_SERVER=1` turns on Cloudflare Access sign-in, per-person videos, a render queue and the Claude API instead of `claude -p`. Guide and setup: `docs/SERVER.md`, `deploy/`. Code: `studio/ui/access.mjs`, `studio/lib/claudeapi.mjs`, `studio/lib/animateonly.mjs`. Story videos stay off online until the own engine replaces Remotion. Tests: `node --test studio/test/online.test.mjs`.
+
 ## If asked to improve the studio
 - Look/animation: `video-projects/remotion-studio/src/studio/` (`blocks.tsx` one component per scene type, `theme.ts`, `StudioVideo.tsx`). New scene type = add it in `studio/lib/validate.mjs`, `src/studio/types.ts`, `src/studio/blocks.tsx`, and document it in `studio/AUTHORING.md`.
 - Pipeline: `studio/lib/` (`validate`, `timeline`, `pipeline`, `brain`, `env`), `studio/py/` (Kokoro voice), UI in `studio/ui/`.

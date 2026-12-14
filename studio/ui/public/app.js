@@ -50,7 +50,9 @@ const ICON = {
 const ico = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
 
 const toTop = () => document.querySelector(".wrap")?.scrollTo(0, 0);
-let state = { checks: [], voices: {}, jobs: [], busy: null };
+let state = { checks: [], voices: {}, jobs: [], busy: null, online: null };
+/** Story videos need the Remotion engine: off on the online studio until the studio's own engine replaces it. */
+const storyAllowed = () => !state.online || state.online.story;
 let timer = null;
 let current = null; // job id on screen
 let page = "create"; // create | projects | job
@@ -67,18 +69,20 @@ const dotOf = (st) => (["writing", "previewing", "building", "motion-working"].i
 function renderSide() {
   const nav = document.getElementById("side-nav");
   const recents = state.jobs.slice(0, 5).map((j) => `<a class="rj ${dotOf(j.status)} ${page === "job" && j.id === current ? "on" : ""}" data-id="${esc(j.id)}" title="${esc(j.title)}"><span>${esc((j.title || "?").trim().charAt(0).toUpperCase())}</span></a>`).join("");
+  const online = state.online; // null on the desktop; { email, admin, story } on the online studio
+  const genNav = !online || online.admin ? GEN_NAV : [];
   nav.innerHTML = `
-    ${GEN_NAV.map(([id, icon, label]) => `<a class="ni ${page === "gen:" + id || (id === "creations" && page === "gen:creation") ? "on" : ""}" data-gen="${id}" title="${esc(label)}">${genIcon(icon, 21)}<em>${esc(label)}</em></a>`).join("")}
+    ${genNav.map(([id, icon, label]) => `<a class="ni ${page === "gen:" + id || (id === "creations" && page === "gen:creation") ? "on" : ""}" data-gen="${id}" title="${esc(label)}">${genIcon(icon, 21)}<em>${esc(label)}</em></a>`).join("")}
     <div class="sep"></div>
-    <a class="ni ${page === "create" ? "on" : ""}" data-go="create" title="Story video (script, voice, animation)">${ico("sparkle", 22)}<em>Story video</em></a>
-    <a class="ni ${page === "projects" ? "on" : ""}" data-go="projects" title="Story video projects">${ico("folder", 22)}<em>Projects</em></a>
+    <a class="ni ${page === "create" ? "on" : ""}" data-go="create" title="Make a new video">${ico("sparkle", 22)}<em>${online && !online.story ? "New video" : "Story video"}</em></a>
+    <a class="ni ${page === "projects" ? "on" : ""}" data-go="projects" title="My videos">${ico("folder", 22)}<em>Projects</em></a>
     ${recents ? `<div class="sep"></div><div class="recents">${recents}</div>` : ""}`;
   nav.querySelectorAll("[data-go]").forEach((el) => (el.onclick = () => (el.dataset.go === "create" ? showForm() : showProjects())));
   nav.querySelectorAll(".rj").forEach((el) => (el.onclick = () => openJob(el.dataset.id)));
   nav.querySelectorAll("[data-gen]").forEach((el) => (el.onclick = () => openGen(el.dataset.gen)));
   const ok = state.checks.filter((c) => c.ok).length;
   const engine = ok === state.checks.length;
-  document.getElementById("side-foot").innerHTML = `<span class="sd ${engine ? "ok" : "no"}" title="${engine ? "Video engine ready" : `Engine needs setup (${state.checks.length - ok})`}"></span><span class="sd ${state.editor ? "ok" : "no"}" title="${state.editor ? "xFlow timeline editor installed" : "xFlow timeline editor not installed"}"></span>`;
+  document.getElementById("side-foot").innerHTML = `<span class="sd ${engine ? "ok" : "no"}" title="${engine ? "Video engine ready" : `Engine needs setup (${state.checks.length - ok})`}"></span><span class="sd ${state.editor ? "ok" : "no"}" title="${state.editor ? "xFlow timeline editor installed" : "xFlow timeline editor not installed"}"></span>${online ? `<span class="who" title="Signed in as ${esc(online.email)}">${esc(online.email.split("@")[0])}</span>` : ""}`;
 }
 
 const THEMES = {
@@ -188,7 +192,7 @@ async function showForm() {
       <h1 class="greet"><span>Ready when you are</span>What shall we make today?</h1>
       <p class="sub">Drop in photos, videos or music, say what you want, and watch xFlow cut it together.</p>
 
-      <div class="seg kindsel" id="kindsel"><button type="button" class="sg ${form.kind === "story" ? "on" : ""}" data-k="story">Story video</button><button type="button" class="sg ${form.kind === "motion" ? "on" : ""}" data-k="motion">Motion design</button></div>
+      <div class="seg kindsel" id="kindsel">${storyAllowed() ? `<button type="button" class="sg ${form.kind === "story" ? "on" : ""}" data-k="story">Story video</button>` : ""}<button type="button" class="sg ${form.kind === "animate" ? "on" : ""}" data-k="animate">Animate a photo</button><button type="button" class="sg ${form.kind === "motion" ? "on" : ""}" data-k="motion">Motion design</button></div>
       <div class="composer" id="composer">
         <div class="comp-hint">${ico("sparkle", 14)} Any number of photos, videos and music. Drag them in or press “Add files”.</div>
         <div class="comp-in">
@@ -234,21 +238,22 @@ async function showForm() {
   const KIND_TEXT = {
     story: ["Any number of photos, videos and music. Drag them in or press “Add files”.", "Describe your video… for example: a 30 second promo for my coffee shop, end with our opening hours"],
     motion: ["Motion design: drop reference .mp4 videos (many at once) and/or a song, or just describe the loop.", "Describe the UI motion loop… for example: a music app's controls morphing into each other, one accent colour"],
+    animate: ["Add one photo (a sign, a logo, a shop front) and say what should move. Nothing new is invented.", "What should move… for example: the letters come alive and wave, sparkles around the logo"],
   };
   const setKind = (k) => {
     form.kind = k;
     document.querySelectorAll("#kindsel > *").forEach((x) => x.classList.toggle("on", x.dataset.k === k));
     document.querySelector(".comp-hint").lastChild.textContent = " " + KIND_TEXT[k][0];
     about0.placeholder = KIND_TEXT[k][1];
-    document.getElementById("animtog").style.display = k === "motion" ? "none" : "";
-    document.querySelector(".ideas").style.display = k === "motion" ? "none" : "";
-    document.getElementById("drawer").classList.toggle("motion", k === "motion");
+    document.getElementById("animtog").style.display = k === "story" ? "" : "none";
+    document.querySelector(".ideas").style.display = k === "story" ? "" : "none";
+    document.getElementById("drawer").classList.toggle("motion", k !== "story");
     const slot = document.getElementById("motionslot");
     slot.innerHTML = k === "motion" ? motionPanel(form.motion) : "";
     if (k === "motion") wireMotionPanel(form.motion);
   };
   document.querySelectorAll("#kindsel > *").forEach((el) => (el.onclick = () => setKind(el.dataset.k)));
-  setKind(form.kind);
+  setKind(form.kind === "story" && !storyAllowed() ? "animate" : form.kind);
   pick("fmt", "format", String);
   pick("len", "length", Number);
   pick("themes", "theme", String);
@@ -404,6 +409,14 @@ async function submitForm() {
   try {
     if (!form.draft) form.draft = (await api("/api/drafts", {})).id;
     const id = form.draft;
+    if (form.kind === "animate") {
+      const photo = ready.find((x) => x.server?.kind === "image");
+      if (!photo) throw new Error("Add a photo to animate first.");
+      const r = await api(`/api/jobs/${id}/animate`, { prompt: v("about"), format: form.format, photo: photo.server.name });
+      form.draft = null;
+      form.items.forEach((x) => URL.revokeObjectURL(x.url));
+      return openJob(r.id);
+    }
     if (form.kind === "motion") {
       const r = await api(`/api/jobs/${id}/motion`, { ...motionBody(form.motion, v("about"), form.format), notes: v("notes") });
       form.draft = null;

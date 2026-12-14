@@ -1,0 +1,36 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "studio",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "studio/ui/server.mjs"
+      ],
+      "port": 4173
+    },
+    {
+      "name": "studio-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/Users/Pc-Art/AppData/Local/Temp/claude/s/205111470478/scratchpad/ui-test.mjs"
+      ],
+      "port": 4174
+    },
+    {
+      "name": "remotion-studio",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "video-projects/remotion-studio",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "3123",
+        "--no-open"
+      ],
+      "port": 3123
+    }
+  ]
+}

@@ -8,6 +8,8 @@ tools/tts-venv/
 tools/models/
 tools/hardware-profile.json
 tools/.deps-hash
+tools/blender/
+tools/ace-step/
 tools/motion/browsers/
 
 # --- each PC's own videos (private to that PC) ---
@@ -61,3 +63,6 @@ research/remotion/reference/**/m3/
 research/remotion/reference/**/frames-pass2/
 research/remotion/reference/**/*.mp4
 research/remotion/reference/**/*.png
+
+# Local build caches (webpack, ACE-Step estimates): per machine
+.cache/

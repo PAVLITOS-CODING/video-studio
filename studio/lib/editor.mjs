@@ -70,6 +70,13 @@ export async function exportToEditor(jobDir, emit = () => {}) {
     let music = null;
     if (video?.music === true && fs.existsSync(DEFAULT_MUSIC)) music = DEFAULT_MUSIC;
     else if (typeof video?.music === "string" && fs.existsSync(path.join(jobDir, "assets", video.music))) music = path.join(jobDir, "assets", video.music);
+    else if (video?.music && typeof video.music === "object") {
+      // composed by the build (lib/music.mjs): take the newest track, else the default music
+      const dir = path.join(work, "music");
+      const made = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^gen-.*\.wav$/.test(f)).map((f) => path.join(dir, f)) : [];
+      made.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+      music = made[0] ?? (fs.existsSync(DEFAULT_MUSIC) ? DEFAULT_MUSIC : null);
+    }
     if (music) {
       const lane = (await c.tool("track_add", { path: project, bottom: true })).createdId;
       const total = props.durationInFrames / fps;
